@@ -1,0 +1,81 @@
+# Environment files
+.git/
+.git-alt/
+.env
+.env.*
+!.env.example
+!.env.local.example
+
+# Virtual environments
+backend/venv/
+backend/.venv/
+statement-parser/.venv/
+venv/
+.venv/
+
+# Frontend dependencies, build output, caches, and reports
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/.npm-cache/
+frontend/.npm-cache*/
+frontend/.npm-cache-v*/
+frontend/logs/
+frontend/*.tsbuildinfo
+frontend/test-results/
+frontend/playwright-report/
+frontend/.playwright/
+frontend/*screenshot*.png
+frontend/*screenshot*.jpg
+frontend/landing-*.png
+
+# Python caches and tooling
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pip-audit-cache/
+**/.pip-audit-cache/
+.coverage
+htmlcov/
+
+# Generated financial outputs contain PII and should stay local.
+backend/uploads/
+backend/output/
+backend/tmp/
+backend/temp/
+backend/logs/
+backend/celerybeat-schedule*
+backend/*.sqlite*
+backend/*.db
+statement-parser/output/
+statement-parser/logs/
+statement-parser/*.xlsx
+statement-parser/*.pdf
+statement-parser/*.json
+!statement-parser/accounting_profile.json
+
+# Raw bank statements contain PII. Keep only the placeholder.
+statement-parser/test_statements/*
+!statement-parser/test_statements/.gitkeep
+
+# Logs and temporary files
+logs/
+.dev-pids/
+.tools/
+tmp/
+*.log
+*.tmp
+*.bak
+~$*
+
+# Generic generated artifacts
+.cache/
+.turbo/
+dist/
+*.zip
+*.tar
+*.tar.gz
+*.7z

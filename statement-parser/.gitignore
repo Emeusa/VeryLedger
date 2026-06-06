@@ -1,0 +1,28 @@
+# Local environments
+.venv/
+venv/
+.env
+.env.*
+
+# Python caches and tooling
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pip-audit-cache/
+.coverage
+htmlcov/
+
+# Generated financial outputs contain PII and should stay local.
+output/
+
+# Raw bank statements contain PII. Keep only the placeholder.
+test_statements/*
+!test_statements/.gitkeep
+
+# Local logs/temp files
+*.log
+*.tmp
+*.bak
+~$*

@@ -1,0 +1,14 @@
+{
+  "profile_version": "1.0",
+  "strict_transfer_review": true,
+  "materiality_threshold": 20000.0,
+  "counterparty_registry": {
+    "own_account_numbers": [],
+    "own_names": [],
+    "own_aliases": [],
+    "known_customers": [],
+    "known_vendors": [],
+    "known_lenders": [],
+    "known_savings_wallets": []
+  }
+}
