@@ -412,18 +412,18 @@ export default function LandingPage() {
     <div className="min-h-screen bg-white">
       <PublicNavbar />
 
-      <section className={cn('bg-slate-50', isAuthenticated ? 'pt-10' : 'pt-24')}>
+      <section className={cn('bg-slate-50', isAuthenticated ? 'pt-16 md:pt-20' : 'pt-24')}>
         <div className={cn(
           'mx-auto px-4 sm:px-6 lg:px-8',
-          isAuthenticated ? 'max-w-[1120px]' : 'max-w-[1120px]'
+          isAuthenticated ? 'max-w-[1320px]' : 'max-w-[1120px]'
         )}>
           <div className={cn(
             'grid lg:items-center',
             isAuthenticated
-              ? 'gap-6 pb-8 pt-2 lg:grid-cols-[minmax(260px,0.42fr)_minmax(720px,0.98fr)] lg:pb-10'
+              ? 'gap-8 pb-10 pt-3 lg:grid-cols-[minmax(420px,0.9fr)_minmax(700px,1.1fr)] lg:pb-12'
               : 'gap-10 pb-12 pt-10 lg:grid-cols-[0.95fr_1.05fr] lg:pb-16'
           )}>
-            <div className={cn(isAuthenticated && 'order-2 lg:order-1')}>
+            <div className={cn(isAuthenticated && 'order-2 max-w-[620px] lg:order-1 lg:max-w-none')}>
               <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-brand-100 bg-white px-3 py-1.5 text-xs font-semibold text-brand-700 shadow-sm">
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-50">
                   <Sparkles className="h-4 w-4" />
@@ -431,11 +431,19 @@ export default function LandingPage() {
                 Statement analysis for Nigeria
               </div>
 
-              <h1 className="max-w-xl text-4xl font-bold leading-tight text-slate-950 md:text-5xl">
+              <h1 className={cn(
+                'font-bold leading-tight text-slate-950',
+                isAuthenticated
+                  ? 'max-w-[560px] text-4xl md:text-[44px] lg:text-[46px]'
+                  : 'max-w-xl text-4xl md:text-5xl'
+              )}>
                 Turn bank statements into clean financial reports.
               </h1>
 
-              <p className="mt-5 max-w-xl text-base leading-7 text-slate-600 md:text-lg">
+              <p className={cn(
+                'mt-5 text-base leading-7 text-slate-600 md:text-lg',
+                isAuthenticated ? 'max-w-[560px]' : 'max-w-xl'
+              )}>
                 Upload PDF or Excel statements from OPay, PalmPay, Access Bank, GTBank and more.
                 Get income, expense, cash-flow, and reconciliation insights without manual spreadsheet work.
               </p>
@@ -461,7 +469,7 @@ export default function LandingPage() {
                 <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">
                   Supported banks & platforms
                 </p>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-1.5 sm:gap-2">
                   {PLATFORMS.map((platform) => (
                     <PlatformChip key={platform.label} platform={platform} />
                   ))}
@@ -470,10 +478,10 @@ export default function LandingPage() {
             </div>
 
             <div className={cn('space-y-3', isAuthenticated && 'order-1 lg:order-2')}>
-              <div className={cn(isAuthenticated && 'mx-auto w-full max-w-[980px]')}>
+              <div className={cn(isAuthenticated && 'mx-auto w-full max-w-[860px]')}>
                 <ProcessingStrip />
               </div>
-              <div className={cn(isAuthenticated && 'mx-auto w-full max-w-[980px]')}>
+              <div className={cn(isAuthenticated && 'mx-auto w-full max-w-[860px]')}>
                 <ReportPreview
                   isAuthenticated={isAuthenticated}
                   isLoading={dashboardSummaryLoading}

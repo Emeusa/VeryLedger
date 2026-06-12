@@ -55,7 +55,7 @@ export function HeadlineCards({
           <CardContent className={cn(
             'min-w-0',
             compact
-              ? 'flex min-h-[88px] flex-col items-start gap-1.5 p-2.5 md:min-h-[96px]'
+              ? 'flex min-h-[82px] flex-col items-start gap-1.5 p-2.5 md:min-h-[88px]'
               : 'flex min-h-28 items-center gap-4 p-4 sm:p-5'
           )}>
             <div className={cn('flex shrink-0 items-center justify-center rounded-lg', compact ? 'h-7 w-7' : 'h-11 w-11', className)}>
@@ -70,7 +70,7 @@ export function HeadlineCards({
               </p>
               <p className={cn(
                 'mt-1 max-w-full break-words font-semibold leading-tight text-slate-900 [overflow-wrap:anywhere]',
-                compact ? 'text-base sm:text-[17px] xl:text-lg' : 'text-2xl'
+                compact ? 'text-[15px] sm:text-base xl:text-[17px]' : 'text-2xl'
               )}>
                 {value}
               </p>
