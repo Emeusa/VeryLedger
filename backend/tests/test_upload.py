@@ -1,5 +1,7 @@
 from io import BytesIO
 from types import SimpleNamespace
+from datetime import datetime, timezone
+import uuid
 
 import pytest
 from fastapi import HTTPException, UploadFile
@@ -61,6 +63,47 @@ def test_report_name_is_trimmed_and_limited():
     assert name == "March cash flow review " + ("x" * 97)
     assert len(name) == 120
     assert statements._clean_report_name("   ") is None
+
+
+def test_job_summary_includes_client_display_fields():
+    account_id = uuid.uuid4()
+    job = SimpleNamespace(
+        id=uuid.uuid4(),
+        status=SimpleNamespace(value="completed"),
+        report_name="May report",
+        original_filename="statement.pdf",
+        detected_platform="opay",
+        created_at=datetime(2026, 6, 1, tzinfo=timezone.utc),
+        transaction_count=12,
+        reconciliation_status="PASS",
+        client_account_id=account_id,
+    )
+
+    formatted = statements._format_job_summary(job, ("Adewale Trading", "#3b82f6"))
+
+    assert formatted["client_account_id"] == str(account_id)
+    assert formatted["client_account_name"] == "Adewale Trading"
+    assert formatted["client_account_colour"] == "#3b82f6"
+
+
+def test_job_summary_handles_unassigned_client():
+    job = SimpleNamespace(
+        id=uuid.uuid4(),
+        status=SimpleNamespace(value="pending"),
+        report_name=None,
+        original_filename="statement.pdf",
+        detected_platform=None,
+        created_at=datetime(2026, 6, 1, tzinfo=timezone.utc),
+        transaction_count=None,
+        reconciliation_status=None,
+        client_account_id=None,
+    )
+
+    formatted = statements._format_job_summary(job)
+
+    assert formatted["client_account_id"] is None
+    assert formatted["client_account_name"] is None
+    assert formatted["client_account_colour"] is None
 
 
 @pytest.mark.asyncio

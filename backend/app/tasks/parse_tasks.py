@@ -43,6 +43,60 @@ celery_app.conf.update(
 )
 
 
+def _safe_parse_failure(exc: Exception) -> tuple[str, str, bool]:
+    code = getattr(exc, "code", None)
+    message = getattr(exc, "message", None)
+
+    if code == "NOT_BANK_STATEMENT":
+        return (
+            "NOT_BANK_STATEMENT",
+            str(message or exc),
+            False,
+        )
+
+    text = str(exc)
+    if isinstance(exc, ValueError) and "Unsupported file type" in text:
+        return (
+            "UNSUPPORTED_FILE_TYPE",
+            "Unsupported file type. Upload a PDF or Excel bank statement.",
+            False,
+        )
+
+    if isinstance(exc, RuntimeError) and (
+        "Extraction failed" in text
+        or "password protected" in text.lower()
+        or "password-protected" in text.lower()
+        or "corrupted" in text.lower()
+    ):
+        return (
+            "STATEMENT_EXTRACTION_FAILED",
+            "We could not read this statement. Upload a clearer PDF or Excel export.",
+            False,
+        )
+
+    if isinstance(
+        exc,
+        (
+            BotoCoreError,
+            ClientError,
+            ConnectionError,
+            EndpointConnectionError,
+            TimeoutError,
+        ),
+    ):
+        return (
+            type(exc).__name__,
+            "Processing is temporarily unavailable. We will retry shortly.",
+            True,
+        )
+
+    return (
+        "PROCESSING_FAILED",
+        "Processing failed. Please try again or contact support.",
+        False,
+    )
+
+
 @celery_app.task(
     bind=True,
     name="parse_statement",
@@ -226,13 +280,14 @@ def parse_statement_task(
         return {"job_id": job_id, "status": "completed"}
 
     except Exception as exc:
+        error_code, error_message, should_retry = _safe_parse_failure(exc)
         if settings.is_development:
             logger.error(
-                f"Job {job_id} failed with {type(exc).__name__}",
+                f"Job {job_id} failed with {error_code}",
                 exc_info=True,
             )
         else:
-            logger.error(f"Job {job_id} failed with {type(exc).__name__}")
+            logger.error(f"Job {job_id} failed with {error_code}")
 
         # Update job with error - never expose raw exception to DB
         try:
@@ -243,10 +298,8 @@ def parse_statement_task(
             job = db.query(StatementJob).filter(StatementJob.id == job_uuid).first()
             if job:
                 job.status = JobStatus.FAILED
-                job.error_code = type(exc).__name__
-                job.error_message = (
-                    "Processing failed. Please try again or contact support."
-                )
+                job.error_code = error_code
+                job.error_message = error_message
                 job.retry_count = self.request.retries
                 db.commit()
         except Exception as db_exc:
@@ -255,16 +308,7 @@ def parse_statement_task(
             )
 
         # Retry on transient errors, not on validation errors
-        if isinstance(
-            exc,
-            (
-                BotoCoreError,
-                ClientError,
-                ConnectionError,
-                EndpointConnectionError,
-                TimeoutError,
-            ),
-        ):
+        if should_retry:
             raise self.retry(exc=exc, countdown=60 * (self.request.retries + 1))
 
         raise

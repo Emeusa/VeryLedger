@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
+import { ApiClientError } from '@/lib/api/client'
 import { ProcessingStatus } from './ProcessingStatus'
 
 const ACCEPTED_TYPES = {
@@ -26,6 +27,8 @@ const SUPPORTED_PLATFORMS = [
   'Access Bank', 'GTBank', 'Zenith Bank',
   'First Bank', 'UBA', 'Wema Bank'
 ]
+
+const UPLOAD_RECOVERY_DELAY_MS = 1500
 
 interface DropZoneProps {
   clientAccountId?: string | null
@@ -40,9 +43,38 @@ export function DropZone({ clientAccountId }: DropZoneProps) {
     setJobId, setError, reset
   } = useUploadStore()
 
+  const findRecentUploadJob = useCallback(async (fileName: string, requestedReportName: string) => {
+    await new Promise(resolve => setTimeout(resolve, UPLOAD_RECOVERY_DELAY_MS))
+
+    const cleanedReportName = requestedReportName.trim()
+    const { jobs } = await statementsApi.listJobs(10, 0)
+    return jobs.find((job) => {
+      const titleMatches = cleanedReportName
+        ? job.report_name?.trim() === cleanedReportName
+        : false
+      const fileMatches = job.filename === fileName || job.filename.endsWith(fileName)
+      const belongsToClient = clientAccountId
+        ? job.client_account_id === clientAccountId
+        : true
+
+      return belongsToClient && (titleMatches || fileMatches) && job.status !== 'failed'
+    })
+  }, [clientAccountId])
+
+  const duplicateJobIdFromError = (err: ApiClientError) => {
+    const detail = err.responseData?.detail
+    if (detail && typeof detail === 'object' && typeof detail.job_id === 'string') {
+      return detail.job_id
+    }
+    return null
+  }
+
   useJobPoller({
     onComplete: (id) => {
-      setTimeout(() => router.push(`/reports/${id}`), 1500)
+      toast.success('Report ready', {
+        description: 'Opening your analysis report.',
+      })
+      router.replace(`/reports/${id}`)
     },
     onError: (err) => {
       toast.error('Processing failed', {
@@ -75,13 +107,57 @@ export function DropZone({ clientAccountId }: DropZoneProps) {
       })
     } catch (err: unknown) {
       clearInterval(progressInterval)
+
+      if (err instanceof ApiClientError && err.code === 'DUPLICATE_UPLOAD') {
+        const duplicateJobId = duplicateJobIdFromError(err)
+        if (duplicateJobId) {
+          setJobId(duplicateJobId)
+          toast.info('Upload already exists', {
+            description: 'Opening the existing processing job for this statement.',
+          })
+          return
+        }
+      }
+
+      if (
+        err instanceof ApiClientError &&
+        (err.isTimeout || err.isNetworkError || err.code === 'BACKEND_UNREACHABLE')
+      ) {
+        setProgress(95)
+        toast.info('Checking upload status', {
+          description: 'The upload response was interrupted, so we are checking your recent reports.',
+        })
+
+        try {
+          const recoveredJob = await findRecentUploadJob(file.name, reportName)
+          if (recoveredJob) {
+            setJobId(recoveredJob.job_id)
+            toast.success('Upload found', {
+              description: 'Your statement is already processing.',
+            })
+            return
+          }
+        } catch {
+          // Fall through to the status-unknown message below.
+        }
+
+        const unknownMessage = (
+          'We could not confirm the upload result. Check Reports before uploading the same file again.'
+        )
+        setError(unknownMessage)
+        toast.error('Upload status unknown', {
+          description: unknownMessage,
+        })
+        return
+      }
+
       const message = err instanceof Error ? err.message : 'Upload failed. Please try again.'
       setError(message)
       toast.error('Upload failed', {
         description: message,
       })
     }
-  }, [clientAccountId, reportName, startUpload, setProgress, setJobId, setError])
+  }, [clientAccountId, findRecentUploadJob, reportName, startUpload, setProgress, setJobId, setError])
 
   const { getRootProps, getInputProps, isDragActive, isDragReject } = useDropzone({
     onDrop: (files) => files[0] && handleUpload(files[0]),
@@ -92,7 +168,15 @@ export function DropZone({ clientAccountId }: DropZoneProps) {
 
   // Show processing status after upload.
   if (jobId) {
-    return <ProcessingStatus jobId={jobId} status={jobStatus} filename={filename} />
+    return (
+      <ProcessingStatus
+        jobId={jobId}
+        status={jobStatus}
+        filename={filename}
+        error={error}
+        onReset={reset}
+      />
+    )
   }
 
   return (

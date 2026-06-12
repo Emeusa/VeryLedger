@@ -593,6 +593,31 @@ class ParserRegressionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _parse_quietly(parse_statement, PROJECT_ROOT / "requirements.txt")
 
+    def test_readable_file_without_statement_evidence_is_rejected(self):
+        import parser
+
+        with tempfile.NamedTemporaryFile(suffix=".xlsx", delete=False) as tmp:
+            tmp.write(b"fake workbook bytes")
+            tmp_path = Path(tmp.name)
+
+        try:
+            with (
+                mock.patch.object(parser, "detect_file_type", return_value="excel"),
+                mock.patch.object(parser, "detect_platform", return_value="unknown"),
+                mock.patch.object(
+                    parser,
+                    "extract_from_excel",
+                    return_value={"metadata": {"platform": "unknown"}, "transactions": []},
+                ),
+            ):
+                with self.assertRaises(parser.StatementValidationError) as exc_info:
+                    _parse_quietly(parser.parse_statement, tmp_path)
+
+            self.assertEqual(exc_info.exception.code, "NOT_BANK_STATEMENT")
+            self.assertIn("does not look like a bank statement", str(exc_info.exception))
+        finally:
+            tmp_path.unlink(missing_ok=True)
+
     def test_privacy_gitignore_excludes_generated_outputs(self):
         gitignore = (PROJECT_ROOT / ".gitignore").read_text(encoding="utf-8")
 

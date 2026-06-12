@@ -214,6 +214,7 @@ async def global_exception_handler(request: Request, exc: Exception):
         request_id=request_id,
         path=request.url.path,
         error_type=type(exc).__name__,
+        error_message=str(exc)[:300] if not settings.is_production else None,
     )
     # Never expose internal errors to the client
     return JSONResponse(

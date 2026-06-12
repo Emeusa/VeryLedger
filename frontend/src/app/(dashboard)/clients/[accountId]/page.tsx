@@ -1,6 +1,6 @@
 'use client'
 
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { formatDistanceToNow } from 'date-fns'
 import { ArrowLeft, FolderOpen, Upload } from 'lucide-react'
 import { useParams, useRouter } from 'next/navigation'
@@ -8,7 +8,7 @@ import { useEffect } from 'react'
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { clientAccountsApi } from '@/lib/api/statements'
+import { clientAccountsApi, type ClientAccount } from '@/lib/api/statements'
 import { Features, useFeatureFlags } from '@/lib/context/FeatureFlagContext'
 import type { StatementJob } from '@/lib/types/statement'
 
@@ -38,6 +38,7 @@ function platformLabel(platform: StatementJob['platform']) {
 export default function ClientAccountDetailPage() {
   const { accountId } = useParams<{ accountId: string }>()
   const router = useRouter()
+  const queryClient = useQueryClient()
   const { isLoading: flagsLoading, isEnabled } = useFeatureFlags()
   const isEnabledForClientAccounts = isEnabled(Features.CLIENT_ACCOUNTS)
 
@@ -51,12 +52,28 @@ export default function ClientAccountDetailPage() {
     queryKey: ['client-account', accountId],
     queryFn: () => clientAccountsApi.get(accountId),
     enabled: isEnabledForClientAccounts && Boolean(accountId),
+    initialData: () => {
+      const clientLists = queryClient.getQueriesData<{
+        client_accounts: ClientAccount[]
+      }>({ queryKey: ['client-accounts'] })
+
+      for (const [, cachedList] of clientLists) {
+        const cachedAccount = cachedList?.client_accounts?.find(
+          (candidate) => candidate.id === accountId
+        )
+        if (cachedAccount) return cachedAccount
+      }
+
+      return undefined
+    },
+    staleTime: 60 * 1000,
   })
 
   const { data: jobsData, isLoading: jobsLoading } = useQuery({
     queryKey: ['client-account-jobs', accountId],
     queryFn: () => clientAccountsApi.listJobs(accountId),
     enabled: isEnabledForClientAccounts && Boolean(accountId),
+    staleTime: 30 * 1000,
   })
 
   if (flagsLoading || !isEnabledForClientAccounts) {

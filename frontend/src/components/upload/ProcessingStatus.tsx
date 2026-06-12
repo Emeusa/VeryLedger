@@ -1,11 +1,16 @@
 import { CheckCircle2, Clock, Loader2, XCircle } from 'lucide-react'
+import Link from 'next/link'
 import { motion } from 'framer-motion'
 import type { JobStatus } from '@/lib/types/statement'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { cn } from '@/lib/utils/classNames'
 
 interface ProcessingStatusProps {
   jobId: string
   status: JobStatus | null
   filename: string | null
+  error?: string | null
+  onReset?: () => void
 }
 
 const STATUS_LABELS: Record<JobStatus, string> = {
@@ -16,7 +21,13 @@ const STATUS_LABELS: Record<JobStatus, string> = {
   expired: 'Job expired',
 }
 
-export function ProcessingStatus({ jobId, status, filename }: ProcessingStatusProps) {
+export function ProcessingStatus({
+  jobId,
+  status,
+  filename,
+  error,
+  onReset,
+}: ProcessingStatusProps) {
   const currentStatus = status ?? 'pending'
   const isWorking = currentStatus === 'pending' || currentStatus === 'processing'
   const isCompleted = currentStatus === 'completed'
@@ -64,15 +75,38 @@ export function ProcessingStatus({ jobId, status, filename }: ProcessingStatusPr
       )}
 
       {isCompleted && (
-        <p className="mt-4 text-sm text-green-700">
-          Redirecting you to the report...
-        </p>
+        <div className="mt-4 space-y-4">
+          <p className="text-sm text-green-700">
+            Redirecting you to the report...
+          </p>
+          <Link
+            href={`/reports/${jobId}`}
+            className={cn(buttonVariants({ size: 'sm' }))}
+          >
+            Open report
+          </Link>
+        </div>
       )}
 
       {isFailed && (
-        <p className="mt-4 text-sm text-red-700">
-          Please try uploading the file again. If the issue continues, use a clearer PDF or Excel export.
-        </p>
+        <div className="mt-4 space-y-4">
+          <p className="mx-auto max-w-xl text-sm text-red-700">
+            {error || 'Please try uploading the file again. If the issue continues, use a clearer PDF or Excel export.'}
+          </p>
+          <div className="flex flex-wrap justify-center gap-2">
+            {onReset && (
+              <Button type="button" size="sm" variant="outline" onClick={onReset}>
+                Try another file
+              </Button>
+            )}
+            <Link
+              href="/reports"
+              className={cn(buttonVariants({ size: 'sm', variant: 'outline' }))}
+            >
+              View reports
+            </Link>
+          </div>
+        </div>
       )}
     </div>
   )

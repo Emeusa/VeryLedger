@@ -12,6 +12,9 @@ export interface StatementJob {
   report_name?: string | null
   filename: string
   platform: Platform | null
+  client_account_id?: string | null
+  client_account_name?: string | null
+  client_account_colour?: string | null
   transaction_count?: number
   reconciliation_status?: string | null
   started_at?: string
@@ -27,6 +30,7 @@ export interface StatementJob {
     json_available: boolean
   }
   error?: string
+  error_code?: string | null
   can_retry?: boolean
   poll_url?: string
   message?: string

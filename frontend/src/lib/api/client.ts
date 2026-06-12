@@ -7,6 +7,36 @@ type ApiErrorBody = {
   detail?: string | {
     code?: string
     message?: string
+    job_id?: string
+    [key: string]: unknown
+  }
+  [key: string]: unknown
+}
+
+export class ApiClientError extends Error {
+  status?: number
+  code?: string
+  responseData?: ApiErrorBody
+  isTimeout?: boolean
+  isNetworkError?: boolean
+
+  constructor(
+    message: string,
+    options: {
+      status?: number
+      code?: string
+      responseData?: ApiErrorBody
+      isTimeout?: boolean
+      isNetworkError?: boolean
+    } = {}
+  ) {
+    super(message)
+    this.name = 'ApiClientError'
+    this.status = options.status
+    this.code = options.code
+    this.responseData = options.responseData
+    this.isTimeout = options.isTimeout
+    this.isNetworkError = options.isNetworkError
   }
 }
 
@@ -46,16 +76,35 @@ apiClient.interceptors.response.use(
     if (!error.response) {
       if (error.code === 'ECONNABORTED' || error.message.toLowerCase().includes('timeout')) {
         return Promise.reject(
-          new Error('The request took too long, but it may still have completed. Refresh the report.')
+          new ApiClientError(
+            'The request took too long, but it may still have completed.',
+            { code: 'REQUEST_TIMEOUT', isTimeout: true }
+          )
         )
       }
 
       return Promise.reject(
-        new Error(`Backend API is not reachable. Make sure the backend is running on ${apiBaseUrl.replace(/\/api\/v1$/, '')}.`)
+        new ApiClientError(
+          `Backend API is not reachable. Make sure the backend is running on ${apiBaseUrl.replace(/\/api\/v1$/, '')}.`,
+          { code: 'BACKEND_UNREACHABLE', isNetworkError: true }
+        )
       )
     }
 
-    return Promise.reject(new Error(message || error.message || 'Request failed. Please try again.'))
+    const code =
+      data?.code ||
+      (typeof detail === 'object' ? detail?.code : undefined)
+
+    return Promise.reject(
+      new ApiClientError(
+        message || error.message || 'Request failed. Please try again.',
+        {
+          status: error.response.status,
+          code,
+          responseData: data,
+        }
+      )
+    )
   }
 )
 

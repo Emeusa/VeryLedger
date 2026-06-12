@@ -52,7 +52,7 @@ export function ClientAccountCard({ account, onOpen, onArchive }: ClientAccountC
           <button
             type="button"
             onClick={onOpen}
-            className="flex min-w-0 flex-1 items-start gap-3 text-left"
+            className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
           >
             <span
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
@@ -130,7 +130,7 @@ export function ClientAccountCard({ account, onOpen, onArchive }: ClientAccountC
         <button
           type="button"
           onClick={onOpen}
-          className="mt-4 flex w-full items-center gap-4 border-t border-slate-100 pt-3 text-left"
+          className="mt-4 flex w-full cursor-pointer items-center gap-4 border-t border-slate-100 pt-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
         >
           <span className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
             <FileText className="h-3.5 w-3.5 text-slate-400" />

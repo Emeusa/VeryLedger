@@ -26,6 +26,7 @@ export default function ClientsPage() {
     queryKey: ['client-accounts', search, showArchived],
     queryFn: () => clientAccountsApi.list(search.trim() || undefined, showArchived),
     enabled: isEnabledForClientAccounts,
+    staleTime: 60 * 1000,
   })
 
   const archiveMutation = useMutation({

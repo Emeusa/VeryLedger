@@ -33,6 +33,21 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+NOT_BANK_STATEMENT_MESSAGE = (
+    "This file does not look like a bank statement. Upload a PDF or Excel "
+    "statement from a supported bank or wallet."
+)
+
+
+class StatementValidationError(ValueError):
+    """Raised when a file is readable but is not a usable bank statement."""
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
 MAX_STATEMENT_FILE_SIZE_BYTES = 50 * 1024 * 1024
 MAX_PROFILE_FILE_SIZE_BYTES = 256 * 1024
 MAX_REVIEW_CORRECTIONS_FILE_SIZE_BYTES = 2 * 1024 * 1024
@@ -138,6 +153,8 @@ def parse_statement(
         )
         transaction_source.setdefault("source_confidence", transaction_source.get("confidence"))
         transactions.append(build_transaction(transaction_source))
+
+    _validate_bank_statement_evidence(transactions, raw_metadata, platform)
 
     logger.info("Normalized %s transactions to universal schema", len(transactions))
 
@@ -352,6 +369,57 @@ def _clean_schema_value(value):
     if isinstance(value, str):
         return value.strip() or None
     return value
+
+
+def _validate_bank_statement_evidence(transactions, raw_metadata, platform):
+    if not transactions:
+        raise StatementValidationError("NOT_BANK_STATEMENT", NOT_BANK_STATEMENT_MESSAGE)
+
+    transaction_like_count = sum(
+        1 for transaction in transactions
+        if _has_transaction_evidence(transaction)
+    )
+    has_account_evidence = _has_account_metadata_evidence(raw_metadata)
+
+    if transaction_like_count == 0:
+        raise StatementValidationError("NOT_BANK_STATEMENT", NOT_BANK_STATEMENT_MESSAGE)
+
+    if str(platform or "").lower() == "unknown" and transaction_like_count < 3 and not has_account_evidence:
+        raise StatementValidationError("NOT_BANK_STATEMENT", NOT_BANK_STATEMENT_MESSAGE)
+
+
+def _has_account_metadata_evidence(raw_metadata):
+    if not isinstance(raw_metadata, dict):
+        return False
+
+    evidence_fields = (
+        "account_number",
+        "account_name",
+        "period_start",
+        "period_end",
+        "opening_balance",
+        "closing_balance",
+        "total_credit",
+        "total_debit",
+        "transaction_count",
+    )
+    return any(
+        field in raw_metadata and raw_metadata.get(field) not in (None, "")
+        for field in evidence_fields
+    )
+
+
+def _has_transaction_evidence(transaction):
+    description = str(transaction.get("description_raw") or "").strip()
+    has_date = bool(transaction.get("trans_date") or transaction.get("value_date"))
+    has_description = len(description) >= 3
+    has_amount = (
+        float(transaction.get("debit") or 0) > 0
+        or float(transaction.get("credit") or 0) > 0
+        or transaction.get("balance_after") is not None
+    )
+
+    return has_amount and (has_date or has_description)
 
 
 def _metadata_for_reconciliation(metadata, raw_metadata):

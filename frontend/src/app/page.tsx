@@ -259,7 +259,7 @@ function ReportPreview({
             </div>
             <div className="h-10 w-36 rounded-lg bg-slate-100" />
           </div>
-          <div className="mt-6 grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 md:grid-cols-4">
             {[0, 1, 2, 3].map((item) => (
               <div key={item} className="h-24 rounded-lg bg-slate-100" />
             ))}
@@ -271,11 +271,11 @@ function ReportPreview({
     const previewMetrics = metrics ?? DEFAULT_DASHBOARD_SUMMARY
 
     return (
-      <div className="w-full rounded-lg border border-slate-300/70 bg-card/95 p-4 shadow-sm sm:p-5 lg:p-6">
+      <div className="w-full rounded-lg border border-slate-300/70 bg-card/95 p-3 shadow-sm sm:p-4">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h2 className="text-xl font-bold text-slate-950">Dashboard</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-500">
+            <h2 className="text-lg font-bold text-slate-950">Dashboard</h2>
+            <p className="mt-1 text-xs leading-5 text-slate-500 sm:text-sm">
               Track uploaded statements, processing status, and recent report results.
             </p>
             {hasError && (
@@ -287,14 +287,14 @@ function ReportPreview({
           <div className="flex gap-2">
             <Link
               href="/upload"
-              className={cn(buttonVariants(), 'bg-brand-600 text-white hover:bg-brand-700')}
+              className={cn(buttonVariants({ size: 'sm' }), 'bg-brand-600 text-white hover:bg-brand-700')}
             >
               <Upload className="mr-2 h-4 w-4" />
               Upload Statement
             </Link>
           </div>
         </div>
-        <div className="mt-6">
+        <div className="mt-4">
           <HeadlineCards metrics={previewMetrics} compact />
         </div>
       </div>
@@ -412,18 +412,18 @@ export default function LandingPage() {
     <div className="min-h-screen bg-white">
       <PublicNavbar />
 
-      <section className="bg-slate-50 pt-24">
+      <section className={cn('bg-slate-50', isAuthenticated ? 'pt-10' : 'pt-24')}>
         <div className={cn(
           'mx-auto px-4 sm:px-6 lg:px-8',
           isAuthenticated ? 'max-w-[1480px]' : 'max-w-[1120px]'
         )}>
           <div className={cn(
-            'grid gap-10 pb-12 pt-10 lg:items-center lg:pb-16',
+            'grid lg:items-center',
             isAuthenticated
-              ? 'lg:grid-cols-[minmax(260px,0.55fr)_minmax(760px,1.45fr)] xl:grid-cols-[minmax(280px,0.5fr)_minmax(900px,1.5fr)]'
-              : 'lg:grid-cols-[0.95fr_1.05fr]'
+              ? 'gap-6 pb-8 pt-2 lg:grid-cols-[minmax(260px,0.5fr)_minmax(760px,1.5fr)] lg:pb-10 xl:grid-cols-[minmax(280px,0.45fr)_minmax(900px,1.55fr)]'
+              : 'gap-10 pb-12 pt-10 lg:grid-cols-[0.95fr_1.05fr] lg:pb-16'
           )}>
-            <div>
+            <div className={cn(isAuthenticated && 'order-2 lg:order-1')}>
               <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-brand-100 bg-white px-3 py-1.5 text-xs font-semibold text-brand-700 shadow-sm">
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-50">
                   <Sparkles className="h-4 w-4" />
@@ -469,7 +469,7 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div className="space-y-4">
+            <div className={cn('space-y-3', isAuthenticated && 'order-1 lg:order-2')}>
               <ProcessingStrip />
               <ReportPreview
                 isAuthenticated={isAuthenticated}

@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { FileText } from 'lucide-react'
-import type { Platform, StatementJob } from '@/lib/types/statement'
+import type { StatementJob } from '@/lib/types/statement'
 import { Badge } from '@/components/ui/badge'
 import { buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -15,15 +15,6 @@ import {
 import { StatusBadge } from '@/components/shared/StatusBadge'
 import { cn } from '@/lib/utils/classNames'
 
-const platformConfig: Partial<Record<Platform, { label: string; className: string }>> = {
-  opay: { label: 'OPay', className: 'bg-orange-100 text-orange-800' },
-  palmpay: { label: 'PalmPay', className: 'bg-green-100 text-green-800' },
-  access: { label: 'Access Bank', className: 'bg-red-100 text-red-800' },
-  gtbank: { label: 'GTBank', className: 'bg-orange-100 text-orange-800' },
-}
-
-const defaultPlatform = { label: 'Unknown', className: 'bg-slate-100 text-slate-700' }
-
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('en-NG', {
     day: '2-digit',
@@ -32,11 +23,26 @@ function formatDate(value: string) {
   }).format(new Date(value))
 }
 
-function platformBadge(platform: Platform | null) {
-  if (!platform) return defaultPlatform
-  return platformConfig[platform] ?? {
-    label: platform.charAt(0).toUpperCase() + platform.slice(1),
-    className: defaultPlatform.className,
+function clientBadge(job: StatementJob) {
+  if (!job.client_account_id) {
+    return {
+      label: 'Unassigned',
+      className: 'border-slate-200 bg-slate-100 text-slate-600',
+      style: undefined,
+    }
+  }
+
+  const cleanedName = job.client_account_name?.trim()
+  const firstName = cleanedName ? cleanedName.split(/\s+/)[0] : '-'
+  const colour = job.client_account_colour || '#64748b'
+
+  return {
+    label: firstName,
+    className: 'border bg-white text-slate-800',
+    style: {
+      borderColor: `${colour}66`,
+      backgroundColor: `${colour}14`,
+    },
   }
 }
 
@@ -75,7 +81,7 @@ export function RecentStatements({ jobs }: { jobs: StatementJob[] }) {
               <TableRow>
                 <TableHead>Date uploaded</TableHead>
                 <TableHead>Filename</TableHead>
-                <TableHead>Platform</TableHead>
+                <TableHead>Client</TableHead>
                 <TableHead>Transactions</TableHead>
                 <TableHead>Reconciliation</TableHead>
                 <TableHead>Status</TableHead>
@@ -84,7 +90,7 @@ export function RecentStatements({ jobs }: { jobs: StatementJob[] }) {
             </TableHeader>
             <TableBody>
               {jobs.map((job) => {
-                const platform = platformBadge(job.platform)
+                const client = clientBadge(job)
                 const title = reportTitle(job)
                 const hasCustomName = title !== job.filename
 
@@ -98,8 +104,11 @@ export function RecentStatements({ jobs }: { jobs: StatementJob[] }) {
                       )}
                     </TableCell>
                     <TableCell>
-                      <Badge className={cn('rounded-full px-2.5 py-0.5 text-xs font-medium', platform.className)}>
-                        {platform.label}
+                      <Badge
+                        className={cn('rounded-full px-2.5 py-0.5 text-xs font-medium', client.className)}
+                        style={client.style}
+                      >
+                        {client.label}
                       </Badge>
                     </TableCell>
                     <TableCell>{transactionCount(job).toLocaleString()}</TableCell>

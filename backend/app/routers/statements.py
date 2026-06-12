@@ -1249,6 +1249,28 @@ async def get_classification_task_status(
     }
 
 
+def _format_job_summary(
+    job: StatementJob,
+    client_account: tuple[str, str] | None = None,
+) -> dict:
+    client_account_name = client_account[0] if client_account else None
+    client_account_colour = client_account[1] if client_account else None
+
+    return {
+        "job_id": str(job.id),
+        "status": job.status.value,
+        "report_name": job.report_name,
+        "filename": job.original_filename,
+        "platform": job.detected_platform,
+        "created_at": job.created_at.isoformat(),
+        "transaction_count": job.transaction_count,
+        "reconciliation_status": job.reconciliation_status,
+        "client_account_id": str(job.client_account_id) if job.client_account_id else None,
+        "client_account_name": client_account_name,
+        "client_account_colour": client_account_colour,
+    }
+
+
 @router.get("/jobs")
 async def list_jobs(
     limit: int = Query(20, ge=1, le=100),
@@ -1278,20 +1300,24 @@ async def list_jobs(
         query.order_by(desc(StatementJob.created_at)).limit(limit).offset(offset)
     )
     jobs = result.scalars().all()
+    account_ids = [j.client_account_id for j in jobs if j.client_account_id]
+    account_map: dict[uuid.UUID, tuple[str, str]] = {}
+
+    if account_ids:
+        accounts_result = await db.execute(
+            select(ClientAccount.id, ClientAccount.name, ClientAccount.colour).where(
+                ClientAccount.id.in_(account_ids),
+                ClientAccount.user_id == user_id,
+            )
+        )
+        account_map = {
+            account_id: (name, colour)
+            for account_id, name, colour in accounts_result.all()
+        }
 
     return {
         "jobs": [
-            {
-                "job_id": str(j.id),
-                "status": j.status.value,
-                "report_name": j.report_name,
-                "filename": j.original_filename,
-                "platform": j.detected_platform,
-                "created_at": j.created_at.isoformat(),
-                "transaction_count": j.transaction_count,
-                "reconciliation_status": j.reconciliation_status,
-                "client_account_id": str(j.client_account_id) if j.client_account_id else None,
-            }
+            _format_job_summary(j, account_map.get(j.client_account_id))
             for j in jobs
         ],
         "total": len(jobs),
