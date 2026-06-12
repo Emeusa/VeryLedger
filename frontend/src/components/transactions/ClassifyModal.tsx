@@ -8,7 +8,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
@@ -20,9 +19,14 @@ import { formatNaira } from '@/lib/utils/currency'
 import type { CashFlowStatement } from '@/lib/types/report'
 import type { CustomCategoryLabel } from '@/lib/types/statement'
 
-type UnresolvedTransaction = CashFlowStatement['unresolved']['transactions'][number]
+type UnresolvedTransaction = CashFlowStatement['unresolved']['transactions'][number] & {
+  category_display?: string | null
+  category_subgroup?: string | null
+  requires_user_review?: boolean | null
+}
 type ClassificationScope = 'single' | 'similar'
 type Direction = 'credit' | 'debit'
+type ModalMode = 'classify' | 'edit'
 
 interface CategoryOption {
   value: string
@@ -67,6 +71,8 @@ const CATEGORY_OPTIONS: CategoryOption[] = [
   { value: 'financing_owner_drawing', label: 'Owner Drawing', group: 'Financing', directions: ['debit'] },
 ]
 
+const CATEGORY_BY_VALUE = new Map(CATEGORY_OPTIONS.map((option) => [option.value, option]))
+
 function normalizeLabel(label: string) {
   return label.toLowerCase().trim().replace(/\s+/g, ' ')
 }
@@ -76,6 +82,7 @@ interface ClassifyModalProps {
   transaction: UnresolvedTransaction
   similarCount: number
   similarTransactionIds: string[]
+  mode?: ModalMode
   open: boolean
   onOpenChange: (open: boolean) => void
   onSuccess: (affectedTransactionIds: string[]) => void
@@ -86,6 +93,7 @@ export function ClassifyModal({
   transaction,
   similarCount,
   similarTransactionIds,
+  mode = 'classify',
   open,
   onOpenChange,
   onSuccess,
@@ -100,9 +108,25 @@ export function ClassifyModal({
     () => CATEGORY_OPTIONS.filter((option) => option.directions.includes(direction)),
     [direction]
   )
-  const [accountingCategory, setAccountingCategory] = useState(categoryOptions[0]?.value ?? '')
-  const [useCustomLabel, setUseCustomLabel] = useState(false)
-  const [customCategoryLabel, setCustomCategoryLabel] = useState('')
+  const initialCategory = (
+    transaction.accounting_category
+    && categoryOptions.some((option) => option.value === transaction.accounting_category)
+  )
+    ? transaction.accounting_category
+    : categoryOptions[0]?.value ?? ''
+  const initialPresetLabel = initialCategory ? CATEGORY_BY_VALUE.get(initialCategory)?.label : null
+  const initialCurrentLabel = transaction.category_display || transaction.category_subgroup || ''
+  const initialHasCustomLabel = Boolean(
+    initialCurrentLabel
+    && initialPresetLabel
+    && normalizeLabel(initialCurrentLabel) !== normalizeLabel(initialPresetLabel)
+  )
+
+  const [accountingCategory, setAccountingCategory] = useState(initialCategory)
+  const [useCustomLabel, setUseCustomLabel] = useState(initialHasCustomLabel)
+  const [customCategoryLabel, setCustomCategoryLabel] = useState(
+    initialHasCustomLabel ? initialCurrentLabel : ''
+  )
   const [savedCustomLabels, setSavedCustomLabels] = useState<CustomCategoryLabel[]>([])
   const [savingScope, setSavingScope] = useState<ClassificationScope | null>(null)
   const { data: subscription } = useQuery({
@@ -112,6 +136,7 @@ export function ClassifyModal({
     enabled: open,
   })
   const canBulkClassify = subscription?.features.bulk_classification === true
+  const showBulkAction = mode === 'classify' && transaction.requires_user_review === true && similarCount > 1
 
   useEffect(() => {
     if (!open || !accountingCategory) return
@@ -154,6 +179,11 @@ export function ClassifyModal({
       const optimisticIds = scope === 'similar'
         ? similarTransactionIds
         : [transaction.transaction_id]
+      const affectedIds = (
+        result.affected_transaction_ids?.length
+          ? result.affected_transaction_ids
+          : optimisticIds
+      ).filter(Boolean)
       if (useCustomLabel && cleanedCustomLabel) {
         setSavedCustomLabels((current) => {
           const normalized = normalizeLabel(cleanedCustomLabel)
@@ -177,12 +207,10 @@ export function ClassifyModal({
           ]
         })
       }
+
       onOpenChange(false)
-      onSuccess(optimisticIds.filter(Boolean))
-      toast.success(result.message || 'Classification is being applied')
-      if (result.warning) {
-        toast.warning(result.warning)
-      }
+      onSuccess(affectedIds)
+      toast.success(result.operation_type === 'edit' ? 'Classification updated' : 'Classification saved')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not save classification')
     } finally {
@@ -197,20 +225,22 @@ export function ClassifyModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Classify transaction</DialogTitle>
-          <DialogDescription>
-            Choose a category, then decide whether to update only this transaction or all matching transactions.
+      <DialogContent className="!flex !max-h-[calc(100dvh-2rem)] !w-[calc(100vw-1rem)] !max-w-[calc(100vw-1rem)] !flex-col !gap-0 !overflow-hidden !p-0 sm:!max-w-md">
+        <DialogHeader className="shrink-0 border-b border-slate-200 px-4 pb-3 pt-4 pr-12">
+          <DialogTitle>{mode === 'edit' ? 'Edit classification' : 'Classify transaction'}</DialogTitle>
+          <DialogDescription className="text-xs leading-5 sm:text-sm">
+            {mode === 'edit'
+              ? 'Update this transaction without changing other matching rows.'
+              : 'Choose a category, then decide whether to update only this transaction or all matching transactions.'}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
           <div>
             <Label>Transaction</Label>
-            <div className="mt-1 space-y-1 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
-              <p className="font-medium text-slate-900">{transaction.description}</p>
-              <p>
+            <div className="mt-1 max-h-28 space-y-1 overflow-y-auto rounded-lg bg-slate-50 p-2.5 text-sm text-slate-700">
+              <p className="break-words font-medium leading-5 text-slate-900 [overflow-wrap:anywhere]">{transaction.description}</p>
+              <p className="break-words text-xs leading-5 [overflow-wrap:anywhere]">
                 {counterparty} - {direction === 'credit' ? 'Received' : 'Transferred'} - {formatNaira(amount)}
               </p>
             </div>
@@ -246,7 +276,7 @@ export function ClassifyModal({
               />
               Use custom label
             </label>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs leading-5 text-slate-500">
               Custom labels you use are saved to your account and will appear here next time.
             </p>
             {savedCustomLabels.length > 0 && (
@@ -280,20 +310,20 @@ export function ClassifyModal({
             )}
           </div>
 
-          {similarCount > 1 && canBulkClassify && (
-            <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
+          {showBulkAction && canBulkClassify && (
+            <div className="rounded-lg border border-blue-100 bg-blue-50 p-2.5 text-sm leading-5 text-blue-900">
               Found {similarCount.toLocaleString()} same-direction transactions for this counterparty. Bulk
               classification will update only unresolved transactions in this report.
             </div>
           )}
-          {similarCount > 1 && !canBulkClassify && (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
+          {showBulkAction && !canBulkClassify && (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-sm leading-5 text-slate-600">
               Similar transactions were found, but bulk classification is available on Business and Practice plans.
             </div>
           )}
         </div>
 
-        <DialogFooter className="gap-2 sm:justify-between">
+        <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:justify-between">
           <Button variant="outline" disabled={isSaving} onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -303,9 +333,13 @@ export function ClassifyModal({
               disabled={isSaving || !accountingCategory || !transaction.transaction_id || customLabelMissing}
               onClick={() => handleSubmit('single')}
             >
-              {savingScope === 'single' ? 'Saving...' : 'This transaction only'}
+              {savingScope === 'single'
+                ? 'Saving...'
+                : mode === 'edit'
+                  ? 'Save changes'
+                  : 'This transaction only'}
             </Button>
-            {similarCount > 1 && canBulkClassify && (
+            {showBulkAction && canBulkClassify && (
               <Button
                 disabled={isSaving || !accountingCategory || !transaction.transaction_id || customLabelMissing}
                 onClick={() => handleSubmit('similar')}
@@ -316,7 +350,7 @@ export function ClassifyModal({
               </Button>
             )}
           </div>
-        </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   )

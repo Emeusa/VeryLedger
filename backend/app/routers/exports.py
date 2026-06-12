@@ -1,5 +1,4 @@
 import io
-import json
 import uuid
 
 import redis.asyncio as aioredis
@@ -17,7 +16,7 @@ from app.services.plan_limits import (
     PLAN_LIMITS,
     get_export_catalog_for_plan,
 )
-from app.services.storage_service import download_file
+from app.services.report_cache_service import ReportLoadError, load_report, report_error_detail
 
 router = APIRouter(prefix="/statements", tags=["Exports"])
 logger = structlog.get_logger()
@@ -151,19 +150,13 @@ async def download_export(
             detail={"code": "REPORT_NOT_FOUND"},
         )
 
-    cache_key = f"full_report:{job_id}"
-    cached = await redis.get(cache_key)
-    if cached:
-        report = json.loads(cached)
-    else:
-        report_bytes = await download_file(job.json_report_key)
-        if not report_bytes:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail={"code": "REPORT_EXPIRED"},
-            )
-        report = json.loads(report_bytes.decode("utf-8"))
-        await redis.setex(cache_key, 3600, json.dumps(report, default=str))
+    try:
+        report = await load_report(job, redis)
+    except ReportLoadError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=report_error_detail(exc),
+        ) from exc
 
     try:
         logger.info("export_generating", job_id=job_id, format=format_key)

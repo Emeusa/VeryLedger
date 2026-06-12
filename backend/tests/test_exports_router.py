@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 from app.models.statement import JobStatus, StatementJob, UserProfile
 from app.routers import exports
+from app.services import report_cache_service
 
 
 class FakeResult:
@@ -210,11 +211,7 @@ async def test_download_reads_cached_report_and_streams_generated_bytes(monkeypa
         calls.append((report, format_key))
         return b'csv-bytes'
 
-    async def fail_download_file(storage_key):
-        raise AssertionError('download_file should not be called when cache is present')
-
     monkeypatch.setattr(exports, 'generate_export', fake_generate_export)
-    monkeypatch.setattr(exports, 'download_file', fail_download_file)
 
     response = await exports.download_export(
         str(job.id),
@@ -247,7 +244,7 @@ async def test_download_cache_miss_downloads_report_and_sets_cache(monkeypatch):
     def fake_generate_export(report, format_key):
         return b'xlsx-bytes'
 
-    monkeypatch.setattr(exports, 'download_file', fake_download_file)
+    monkeypatch.setattr(report_cache_service, 'download_file', fake_download_file)
     monkeypatch.setattr(exports, 'generate_export', fake_generate_export)
 
     response = await exports.download_export(

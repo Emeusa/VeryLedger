@@ -45,9 +45,16 @@ from app.services.plan_limits import (
     compute_page_equivalent,
     record_upload_usage,
 )
+from app.services.report_cache_service import (
+    ReportLoadError,
+    load_report,
+    report_error_detail,
+    save_report,
+)
+from app.services.report_metrics_service import extract_latest_net_position
+from app.services.queue_sync_service import mark_resolved
 from app.services.storage_service import (
     delete_file,
-    download_file,
     generate_presigned_url,
     generate_storage_key,
     upload_file,
@@ -60,7 +67,13 @@ if str(STATEMENT_PARSER_PATH) not in sys.path:
     sys.path.insert(0, str(STATEMENT_PARSER_PATH))
 
 from classifier import CATEGORIES
-from parser import _build_review_queue
+from manual_classification_engine import (
+    ManualClassificationError,
+    apply_manual_classification,
+    clean_custom_category_label,
+    preview_manual_classification,
+    refresh_report_after_manual_classification,
+)
 from report_generator import build_cash_flow_statement, build_dashboard_summary, build_pdf_report
 
 router = APIRouter(prefix="/statements", tags=["Statements"])
@@ -137,18 +150,13 @@ def _compute_upload_page_equivalent(file_bytes: bytes, detected_mime: str) -> in
 
 
 def _clean_custom_category_label(label: object) -> str | None:
-    if not isinstance(label, str):
-        return None
-
-    cleaned = " ".join(label.strip().split())
-    if not cleaned:
-        return None
-    if not re.search(r"[A-Za-z0-9]", cleaned):
+    try:
+        return clean_custom_category_label(label)
+    except ManualClassificationError as exc:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"code": "INVALID_CUSTOM_LABEL", "message": "Custom label must contain readable text"},
-        )
-    return cleaned[:80]
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        ) from exc
 
 
 def _normalize_custom_category_label(label: str) -> str:
@@ -448,110 +456,8 @@ def _render_category_pdf(data: dict) -> bytes:
     return buffer.getvalue()
 
 
-def _normalize_identity(value: object) -> str:
-    return re.sub(r"[^a-z0-9]+", " ", str(value or "").lower()).strip()
-
-
-def _digits_only(value: object) -> str:
-    return re.sub(r"\D+", "", str(value or ""))
-
-
-def _classification_match_key(transaction: dict) -> tuple[str, str, str] | None:
-    direction = str(transaction.get("direction") or "").strip().lower()
-    if direction not in {"credit", "debit"}:
-        return None
-
-    account = _digits_only(transaction.get("counterparty_account"))
-    if account:
-        return ("account", account, direction)
-
-    name = _normalize_identity(transaction.get("counterparty_name"))
-    if not name:
-        return None
-
-    bank = _normalize_identity(transaction.get("counterparty_bank"))
-    return ("name_bank", f"{name}|{bank}", direction)
-
-
-def _is_review_eligible(transaction: dict) -> bool:
-    return bool(transaction.get("requires_user_review")) or transaction.get("accounting_category") in REVIEW_CATEGORIES
-
-
-def _apply_category_to_transaction(
-    transaction: dict,
-    accounting_category: str,
-    reviewed_at: str,
-    custom_category_label: str | None = None,
-    bulk_classified: bool = False,
-) -> None:
-    category = CATEGORIES[accounting_category]
-    display = custom_category_label or category.get("display")
-    subgroup = custom_category_label or category.get("subgroup")
-    audit_trail = list(transaction.get("audit_trail") or [])
-    audit_trail.append({
-        "at": reviewed_at,
-        "source": "bulk_classification",
-        "reviewed_category": accounting_category,
-    })
-
-    transaction.update({
-        "accounting_category": accounting_category,
-        "category_display": display,
-        "category_group": category.get("group"),
-        "category_subgroup": subgroup,
-        "in_pnl": bool(category.get("in_pnl")),
-        "pnl_side": category.get("pnl_side"),
-        "enters_operating_cash_flow": bool(category.get("in_pnl")),
-        "requires_user_review": False,
-        "classification_note": "User-reviewed classification applied",
-        "classification_source": "user_review",
-        "classification_confidence": "reviewed",
-        "review_status": "reviewed",
-        "reviewed_category": accounting_category,
-        "reviewed_at": reviewed_at,
-        "user_classified": True,
-        "bulk_classified": bulk_classified,
-        "pre_classified_from_reference": False,
-        "reference_job_id": None,
-        "reference_period": None,
-        "evidence_status": "reviewed",
-        "audit_trail": audit_trail,
-    })
-
-
 def _refresh_report_after_classification(report: dict) -> None:
-    transactions = [
-        transaction
-        for transaction in report.get("transactions") or []
-        if isinstance(transaction, dict)
-    ]
-    metadata = report.get("metadata") or {}
-    reconciliation = report.get("reconciliation") or {}
-
-    cash_flow = build_cash_flow_statement(transactions, metadata, reconciliation)
-    accounting_policy = report.get("accounting_policy")
-    if accounting_policy:
-        cash_flow["accounting_policy"] = accounting_policy
-        material_threshold = accounting_policy.get("large_transfer_threshold")
-        if material_threshold is not None:
-            cash_flow["review_queue_summary"]["material_threshold"] = material_threshold
-
-    report["cash_flow_statement"] = cash_flow
-    report["dashboard_summary"] = build_dashboard_summary(cash_flow, transactions)
-    report["review_queue"] = _build_review_queue(transactions)
-    report["parsed_at"] = datetime.now(timezone.utc).isoformat()
-
-    summary = dict(report.get("summary") or {})
-    total = len(transactions)
-    requires_review = sum(1 for transaction in transactions if transaction.get("requires_user_review"))
-    reviewed = sum(1 for transaction in transactions if transaction.get("review_status") == "reviewed")
-    summary.update({
-        "total_transactions": total,
-        "requires_review": requires_review,
-        "accounting_review_pending": requires_review,
-        "reviewed_transactions": reviewed,
-    })
-    report["summary"] = summary
+    refresh_report_after_manual_classification(report)
 
 
 def _classify_report_transactions(
@@ -562,70 +468,21 @@ def _classify_report_transactions(
     custom_category_label: str | None = None,
     reviewed_at: str | None = None,
 ) -> dict:
-    custom_category_label = _clean_custom_category_label(custom_category_label)
-    if accounting_category not in CATEGORIES or accounting_category in REVIEW_CATEGORIES:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"code": "INVALID_CATEGORY", "message": "Select a valid final accounting category"},
-        )
-    if scope not in {"single", "similar"}:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"code": "INVALID_SCOPE", "message": "Scope must be single or similar"},
-        )
-
-    transactions = [
-        transaction
-        for transaction in report.get("transactions") or []
-        if isinstance(transaction, dict)
-    ]
-    target = next(
-        (transaction for transaction in transactions if transaction.get("transaction_id") == transaction_id),
-        None,
-    )
-    if target is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"code": "TRANSACTION_NOT_FOUND", "message": "Transaction not found in this report"},
-        )
-    if not _is_review_eligible(target):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"code": "TRANSACTION_NOT_REVIEWABLE", "message": "Transaction does not require review"},
-        )
-
-    affected = [target]
-    match_key = _classification_match_key(target)
-    if scope == "similar" and match_key is not None:
-        affected = [
-            transaction
-            for transaction in transactions
-            if _is_review_eligible(transaction) and _classification_match_key(transaction) == match_key
-        ]
-
-    reviewed_at = reviewed_at or datetime.now(timezone.utc).isoformat()
-    for transaction in affected:
-        _apply_category_to_transaction(
-            transaction,
+    """Compatibility wrapper around the parser-side classification engine."""
+    try:
+        return apply_manual_classification(
+            report,
+            transaction_id,
             accounting_category,
-            reviewed_at,
-            custom_category_label,
-            bulk_classified=scope == "similar",
+            scope,
+            custom_category_label=custom_category_label,
+            reviewed_at=reviewed_at,
         )
-
-    _refresh_report_after_classification(report)
-    unresolved_count = report.get("cash_flow_statement", {}).get("unresolved", {}).get("count", 0)
-
-    return {
-        "affected_transaction_ids": [
-            str(transaction.get("transaction_id"))
-            for transaction in affected
-            if transaction.get("transaction_id")
-        ],
-        "affected_count": len(affected),
-        "unresolved_count": unresolved_count,
-        "category_display": custom_category_label or CATEGORIES[accounting_category].get("display"),
-    }
+    except ManualClassificationError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        ) from exc
 
 
 def _cash_flow_for_pdf(report_or_cash_flow: dict) -> dict:
@@ -644,7 +501,7 @@ def _cash_flow_for_pdf(report_or_cash_flow: dict) -> dict:
 
 def _render_full_report_pdf_bytes(report_or_cash_flow: dict) -> bytes:
     pdf_path = None
-    output_dir = tempfile.mkdtemp(prefix="bstat-report-")
+    output_dir = tempfile.mkdtemp(prefix="veryledger-report-")
     try:
         pdf_path = os.path.join(output_dir, "report.pdf")
         cash_flow_statement = _cash_flow_for_pdf(report_or_cash_flow)
@@ -925,6 +782,7 @@ async def download_report(
     format: str,
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(get_current_user),
+    redis: aioredis.Redis = Depends(get_redis),
 ):
     """
     Get a temporary download URL for a completed report.
@@ -979,19 +837,14 @@ async def download_report(
                 },
             )
 
-        report_bytes = await download_file(job.json_report_key)
-        if not report_bytes:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail={
-                    "code": "REPORT_NOT_FOUND",
-                    "message": "JSON report file not available for PDF regeneration",
-                },
-            )
-
         try:
-            report = json.loads(report_bytes.decode("utf-8"))
+            report = await load_report(job, redis)
             pdf_bytes = _render_full_report_pdf_bytes(report)
+        except ReportLoadError as exc:
+            raise HTTPException(
+                status_code=exc.status_code,
+                detail=report_error_detail(exc),
+            ) from exc
         except Exception as exc:
             logger.error("pdf_regeneration_failed", job_id=job_id, error=str(exc))
             raise HTTPException(
@@ -1034,6 +887,44 @@ async def download_report(
     }
 
 
+@router.get("/jobs/{job_id}/report")
+async def get_report_json(
+    job_id: str,
+    db: AsyncSession = Depends(get_db),
+    redis: aioredis.Redis = Depends(get_redis),
+    current_user: dict = Depends(get_current_user),
+):
+    """Return a completed report through the backend cache instead of direct R2 access."""
+    user_id = current_user["sub"]
+    job_uuid = _parse_job_id(job_id)
+    result = await db.execute(
+        select(StatementJob).where(
+            StatementJob.id == job_uuid,
+            StatementJob.user_id == user_id,
+        )
+    )
+    job = result.scalar_one_or_none()
+
+    if not job:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "JOB_NOT_FOUND", "message": "Job not found"},
+        )
+    if job.status != JobStatus.COMPLETED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "JOB_NOT_COMPLETE", "message": "Report not ready yet"},
+        )
+
+    try:
+        return await load_report(job, redis)
+    except ReportLoadError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=report_error_detail(exc),
+        ) from exc
+
+
 @router.get("/jobs/{job_id}/category-report/pdf")
 async def download_category_report_pdf(
     job_id: str,
@@ -1041,6 +932,7 @@ async def download_category_report_pdf(
     category: str = Query(..., min_length=1, max_length=120),
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(get_current_user),
+    redis: aioredis.Redis = Depends(get_redis),
 ):
     """Generate a category-specific PDF report from the stored JSON report."""
     user_id = current_user["sub"]
@@ -1071,20 +963,13 @@ async def download_category_report_pdf(
             detail={"code": "REPORT_NOT_FOUND", "message": "JSON report file not available"},
         )
 
-    report_bytes = await download_file(job.json_report_key)
-    if not report_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"code": "REPORT_NOT_FOUND", "message": "JSON report file not available"},
-        )
-
     try:
-        report = json.loads(report_bytes.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
+        report = await load_report(job, redis)
+    except ReportLoadError as exc:
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail={"code": "REPORT_INVALID", "message": "Stored JSON report could not be read"},
-        )
+            status_code=exc.status_code,
+            detail=report_error_detail(exc),
+        ) from exc
 
     report_label = job.report_name or job.original_filename or f"statement-report-{job_id[:8]}"
     data = _build_category_report_data(report, report_label, side, category)
@@ -1122,14 +1007,15 @@ async def list_custom_category_labels(
     return {"labels": [_custom_label_response(label) for label in labels]}
 
 
-@router.post("/jobs/{job_id}/classifications", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/jobs/{job_id}/classifications")
 async def classify_report_transactions(
     job_id: str,
     payload: ClassificationRequest | dict,
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(get_current_user_with_plan),
+    redis: aioredis.Redis = Depends(get_redis),
 ):
-    """Queue a user-reviewed category update for one or more matching report transactions."""
+    """Apply a user-reviewed category update and return after it is persisted."""
     user_id = current_user["sub"]
     job_uuid = _parse_job_id(job_id)
     result = await db.execute(
@@ -1200,6 +1086,46 @@ async def classify_report_transactions(
         )
 
     try:
+        report = await load_report(job, redis)
+        preflight = preview_manual_classification(
+            report,
+            transaction_id,
+            accounting_category,
+            scope,
+        )
+    except ManualClassificationError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        ) from exc
+    except ReportLoadError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=report_error_detail(exc),
+        ) from exc
+
+    if preflight["operation_type"] == "edit" and not PLAN_LIMITS[user_plan].classification_edit:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "FEATURE_NOT_ON_PLAN",
+                "message": "Editing classified transactions is available on Business and Practice plans.",
+                "feature": "classification_edit",
+                "upgrade_url": "/pricing",
+            },
+        )
+
+    try:
+        result = apply_manual_classification(
+            report,
+            transaction_id,
+            accounting_category,
+            scope,
+            custom_category_label=custom_category_label,
+        )
+
+        await save_report(job, report, redis)
+
         if custom_category_label:
             await _upsert_custom_category_label(
                 db,
@@ -1208,43 +1134,118 @@ async def classify_report_transactions(
                 custom_category_label,
             )
             await db.flush()
-            await db.commit()
 
-        task = classify_report_transactions_task.apply_async(
-            args=[
-                job_id,
-                user_id,
-                transaction_id,
-                accounting_category,
-                scope,
-                custom_category_label,
-            ],
+        job.requires_review_count = int(result["unresolved_count"] or 0)
+        job.latest_net_position = extract_latest_net_position(report)
+
+        resolution_method = "manual" if scope == "single" else "bulk"
+        await mark_resolved(
+            result.get("affected_transaction_ids", []),
+            resolution_method,
+            db,
+            user_id=user_id,
+            job_id=job_id,
         )
+        await db.commit()
+    except ManualClassificationError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        ) from exc
+    except ReportLoadError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=report_error_detail(exc),
+        ) from exc
     except Exception as exc:
         await db.rollback()
         logger.error(
-            "classification_queue_failed",
+            "classification_save_failed",
             job_id=job_id,
             error_type=type(exc).__name__,
         )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
-                "code": "CLASSIFICATION_QUEUE_UNAVAILABLE",
-                "message": "Could not queue classification. Try again.",
+                "code": "CLASSIFICATION_SAVE_FAILED",
+                "message": "Could not save classification. Try again.",
             },
         )
 
     return {
-        "message": "Classification is being applied",
-        "status": "queued",
-        "task_id": task.id,
-        "affected_transaction_ids": [transaction_id],
-        "affected_count": 1,
-        "unresolved_count": None,
-        "category_display": custom_category_label or CATEGORIES[accounting_category].get("display"),
+        "message": "Classification saved",
+        "status": "completed",
+        "operation_type": result["operation_type"],
+        "affected_transaction_ids": result["affected_transaction_ids"],
+        "affected_count": result["affected_count"],
+        "unresolved_count": result["unresolved_count"],
+        "category_display": result["category_display"],
         "pdf_updated": False,
-        "warning": "Classification is being applied. The report will refresh shortly.",
+        "warning": None,
+    }
+
+
+@router.get("/jobs/{job_id}/classifications/{task_id}")
+async def get_classification_task_status(
+    job_id: str,
+    task_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user_with_plan),
+):
+    """Return Celery state and result for a queued classification update."""
+    user_id = current_user["sub"]
+    job_uuid = _parse_job_id(job_id)
+    result = await db.execute(
+        select(StatementJob.id).where(
+            StatementJob.id == job_uuid,
+            StatementJob.user_id == user_id,
+        )
+    )
+    if result.scalar_one_or_none() is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "JOB_NOT_FOUND", "message": "Job not found"},
+        )
+
+    async_result = classify_report_transactions_task.AsyncResult(task_id)
+    state = async_result.state
+
+    if state == "SUCCESS":
+        task_result = async_result.result
+        if not isinstance(task_result, dict) or str(task_result.get("job_id")) != job_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"code": "TASK_NOT_FOUND", "message": "Classification task not found"},
+            )
+        return {
+            "task_id": task_id,
+            "state": state,
+            "status": "completed",
+            "result": task_result,
+        }
+
+    if state == "FAILURE":
+        return {
+            "task_id": task_id,
+            "state": state,
+            "status": "failed",
+            "error": "Classification failed. Please try again.",
+        }
+
+    if state == "RETRY":
+        status_value = "retrying"
+    elif state == "STARTED":
+        status_value = "started"
+    else:
+        status_value = "queued"
+
+    return {
+        "task_id": task_id,
+        "state": state,
+        "status": status_value,
+        "result": None,
     }
 
 

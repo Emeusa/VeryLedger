@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import { LoginForm } from '@/components/auth/LoginForm'
 import type { Metadata } from 'next'
 import { Check } from 'lucide-react'
+import { BrandLogo } from '@/components/layout/BrandLogo'
 
 export const metadata: Metadata = { title: 'Sign In' }
 
@@ -16,10 +17,7 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-2">
       <div className="hidden lg:flex lg:flex-col bg-slate-900 p-12 text-white">
-        <div className="flex items-center gap-2 mb-auto">
-          <div className="w-7 h-7 bg-brand-500 rounded-lg" />
-          <span className="font-bold text-white">BStatAnalysis</span>
-        </div>
+        <BrandLogo className="mb-auto rounded-xl bg-white px-3 py-2" imageClassName="w-40" />
 
         <div className="my-auto">
           <h2 className="text-3xl font-bold mb-8 leading-tight text-white">

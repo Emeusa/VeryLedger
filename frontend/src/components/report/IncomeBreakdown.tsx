@@ -1,5 +1,4 @@
 import type { CategoryBreakdown } from '@/lib/types/report'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatNaira } from '@/lib/utils/currency'
 
@@ -21,11 +20,11 @@ export function IncomeBreakdown({ breakdown }: { breakdown: CategoryBreakdown })
   const max = rows[0]?.total || 1
 
   return (
-    <Card className="rounded-lg border border-slate-200 bg-white">
-      <CardHeader>
-        <CardTitle>Income breakdown</CardTitle>
-      </CardHeader>
-      <CardContent className="p-0">
+    <section className="overflow-hidden rounded-lg border border-slate-300/70 bg-card">
+      <div className="border-b border-slate-300/70 bg-slate-100/60 px-4 py-3">
+        <h2 className="text-base font-semibold text-slate-950">Income breakdown</h2>
+      </div>
+      <div className="p-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -52,14 +51,14 @@ export function IncomeBreakdown({ breakdown }: { breakdown: CategoryBreakdown })
                 <TableCell className="text-right font-medium text-green-700">{formatNaira(row.total)}</TableCell>
               </TableRow>
             ))}
-            <TableRow className="bg-green-50 font-semibold">
+            <TableRow className="bg-green-50/80 font-semibold">
               <TableCell>Total income</TableCell>
               <TableCell>{rows.reduce((sum, row) => sum + row.count, 0).toLocaleString()}</TableCell>
               <TableCell className="text-right text-green-800">{formatNaira(total)}</TableCell>
             </TableRow>
           </TableBody>
         </Table>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   )
 }

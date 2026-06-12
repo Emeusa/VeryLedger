@@ -170,6 +170,7 @@ class StatementJob(Base):
     classification_rate: Mapped[float] = mapped_column(Float, nullable=True)
     reconciliation_status: Mapped[str] = mapped_column(String(50), nullable=True)
     requires_review_count: Mapped[int] = mapped_column(Integer, nullable=True)
+    latest_net_position: Mapped[float] = mapped_column(Float, nullable=True)
 
     # Error handling
     error_message: Mapped[str] = mapped_column(Text, nullable=True)
@@ -636,7 +637,7 @@ class UnresolvedTransaction(Base):
 
     # Transaction identity - matches the transaction_id in the JSON
     transaction_id: Mapped[str] = mapped_column(
-        String(255), nullable=False, index=True, unique=True
+        String(255), nullable=False, index=True
     )
 
     # Cached transaction fields for display
@@ -680,6 +681,7 @@ class UnresolvedTransaction(Base):
     )
 
     __table_args__ = (
+        UniqueConstraint('job_id', 'transaction_id', name='uq_unresolved_job_transaction'),
         # Primary query: user + unresolved + amount for sorting
         Index('ix_unresolved_user_active', 'user_id', 'is_resolved', 'amount'),
         # Per-client filter

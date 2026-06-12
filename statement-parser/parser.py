@@ -1,4 +1,4 @@
-"""Production statement parser pipeline."""
+﻿"""Production statement parser pipeline."""
 
 import os
 import csv
@@ -85,7 +85,7 @@ def parse_statement(
 
     platform = detect_platform(str(path), file_type)
     if platform == "unknown":
-        logger.warning("Platform not detected — will attempt generic parsing")
+        logger.warning("Platform not detected â€” will attempt generic parsing")
 
     logger.info("Detected: %s | %s", platform, file_type)
 
@@ -110,7 +110,7 @@ def parse_statement(
             raise ValueError("Unsupported file type. Accepted formats: .xlsx, .pdf")
     except Exception as exc:
         raise RuntimeError(
-            f"{exc} Extraction failed — file may be corrupted or password protected"
+            f"{exc} Extraction failed â€” file may be corrupted or password protected"
         ) from exc
     _check_elapsed(started_at, "extraction")
 
@@ -160,7 +160,7 @@ def parse_statement(
         round(classified_count / len(transactions) * 100, 1) if transactions else 0
     )
     logger.info(
-        "Narration parsing complete — %s classified (%s%%), %s unclassified",
+        "Narration parsing complete â€” %s classified (%s%%), %s unclassified",
         classified_count,
         classification_rate,
         unclassified_count,
@@ -222,7 +222,7 @@ def parse_statement(
     )
 
     logger.info(
-        "Classification complete — %s transactions require user review",
+        "Classification complete â€” %s transactions require user review",
         review_count,
     )
     _check_elapsed(started_at, "classification")
@@ -1026,167 +1026,37 @@ def _print_summary(output, platform, file_type):
     summary = output["summary"]
     reconciliation = output["reconciliation"]
 
-    print("══════════════════════════════════════════════════")
-    print(" STATEMENT PARSER — RESULTS")
-    print("══════════════════════════════════════════════════")
+    print("â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•")
+    print(" STATEMENT PARSER â€” RESULTS")
+    print("â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•")
     print(f" Platform:        {platform}")
     print(f" File type:       {file_type}")
     print(f" Account:         {metadata.get('account_name')}")
     print(f" Account number:  {metadata.get('account_number')}")
     print(f" Period:          {metadata.get('period_start')} to {metadata.get('period_end')}")
-    print(f" Opening balance: ₦{metadata.get('opening_balance', 0.0):,.2f}")
-    print(f" Closing balance: ₦{metadata.get('closing_balance', 0.0):,.2f}")
-    print("──────────────────────────────────────────────────")
+    print(f" Opening balance: â‚¦{metadata.get('opening_balance', 0.0):,.2f}")
+    print(f" Closing balance: â‚¦{metadata.get('closing_balance', 0.0):,.2f}")
+    print("â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€")
     print(f" Transactions:    {summary['total_transactions']}")
     print(f" Narration typed: {summary['classified']} ({summary['classification_rate']}%)")
     print(f" Narration open:  {summary['unclassified']}")
     print(f" Low confidence:  {summary['low_confidence']}")
     print(f" OCR extracted:   {summary['ocr_transactions']}")
-    print("──────────────────────────────────────────────────")
+    print("â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€")
     print(f" Accounting review: {summary.get('requires_review', 0)} transactions")
     print(f" Parse duration:     {summary.get('parse_duration_seconds', 0.0):,.3f}s")
     print(f" Classifier errors:  {summary.get('classification_error_count', 0)}")
     print(f" Extract warnings:   {summary.get('extraction_warning_count', 0)}")
     print(f" Review export:      {output.get('review_queue_path') or 'not generated'}")
     print(f" PDF report:         {output.get('pdf_report_path') or 'not generated'}")
-    print("──────────────────────────────────────────────────")
+    print("â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€")
     print(f" Reconciliation:  {reconciliation.get('overall_status')}")
     print(f" {reconciliation.get('status_detail')}")
-    print("══════════════════════════════════════════════════")
-
-
-def _run_pdf_verification():
-    import json
-    import os
-    from report_generator import build_pdf_report, FONT_HAS_NAIRA, FONT_BASE
-
-    print(f'Font loaded: {FONT_BASE}')
-    print(f'Naira symbol supported: {FONT_HAS_NAIRA}')
-
-    with open('output/7026995207_2026-01-01_2026-05-19_parsed.json', encoding='utf-8') as f:
-        full_report = json.load(f)
-
-    cash_flow = full_report.get('cash_flow_statement')
-    if not cash_flow:
-        print('ERROR: No cash_flow_statement in report - run full pipeline first')
-        exit(1)
-
-    if full_report.get('dashboard_summary'):
-        cash_flow['dashboard_summary'] = full_report['dashboard_summary']
-
-    print(f'Unresolved transactions in data: {cash_flow["unresolved"]["count"]}')
-    print(f'Unresolved in list: {len(cash_flow["unresolved"]["transactions"])}')
-    assert cash_flow['unresolved']['count'] == len(cash_flow['unresolved']['transactions']), (
-        'FAIL: transaction list is truncated - count does not match list length'
-    )
-    print('Unresolved count matches list: PASS')
-
-    pdf_path = 'output/test_report_v2.pdf'
-    result = build_pdf_report(cash_flow, pdf_path)
-
-    file_size = os.path.getsize(result)
-    print(f'PDF generated: {result}')
-    print(f'File size: {file_size:,} bytes ({file_size/1024:.0f} KB)')
-    assert file_size > 50_000, f'FAIL: PDF too small ({file_size} bytes) - charts missing'
-    print('File size check: PASS (>50KB indicates charts are included)')
-
-    with open(result, 'rb') as f:
-        header = f.read(5)
-    assert header == b'%PDF-', f'FAIL: Not a valid PDF - header: {header}'
-    print('Valid PDF: PASS')
-
-    print()
-    print('Open output/test_report_v2.pdf and verify:')
-    print('  1. No black boxes - Naira symbols render correctly')
-    print('  2. Cover block shows account name, period, opening/closing balance')
-    print('  3. KPI row shows 5 coloured metric cards')
-    print('  4. Monthly cash flow bar chart appears')
-    print('  5. Income donut chart + Expense bar chart side by side')
-    print('  6. Page header shows on every page')
-    print('  7. Page footer shows page numbers')
-    print('  8. ALL unresolved transactions listed (not truncated)')
-    print('  9. Signature block at end')
+    print("â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•")
 
 
 if __name__ == "__main__":
     import sys
-
-    if len(sys.argv) == 1:
-        _run_pdf_verification()
-        sys.exit(0)
-
-        from reference_transfer_engine import (
-            extract_classification_mappings,
-            compute_coverage_preview,
-            apply_reference_classifications,
-            check_staleness,
-        )
-        import json
-
-        # Load the OPay statement as the reference
-        with open('output/7026995207_2026-01-01_2026-05-19_parsed.json') as f:
-            reference_report = json.load(f)
-
-        ref_transactions = reference_report['transactions']
-
-        print('=== STEP 1: EXTRACT MAPPINGS FROM REFERENCE ===')
-        mappings = extract_classification_mappings(ref_transactions)
-        print(f'Total mappings extracted:  {len(mappings)}')
-        user_confirmed = sum(1 for m in mappings.values() if m['was_user_classified'])
-        auto_high = sum(1 for m in mappings.values() if not m['was_user_classified'])
-        print(f'User-confirmed mappings:   {user_confirmed}')
-        print(f'Auto high-confidence:      {auto_high}')
-        print()
-
-        # Show sample mappings
-        print('Sample mappings:')
-        for i, (key, mapping) in enumerate(list(mappings.items())[:5]):
-            print(f'  {key[:60]:<60} → {mapping["category_display"]}')
-
-        print()
-        print('=== STEP 2: COMPUTE COVERAGE PREVIEW ===')
-        # Use same statement as both reference and target to simulate
-        # (In real use these would be different statements from same account)
-        preview = compute_coverage_preview(ref_transactions, mappings)
-        print(f'Total transactions:          {preview["total_transactions"]}')
-        print(f'Will classify:               {preview["will_classify_count"]}')
-        print(f'Skip (already classified):   {preview["will_skip_already_classified"]}')
-        print(f'Skip (deterministic):        {preview["will_skip_deterministic"]}')
-        print(f'Skip (high confidence):      {preview["will_skip_high_confidence"]}')
-        print(f'Skip (no match):             {preview["will_skip_no_match"]}')
-        print(f'Coverage:                    {preview["coverage_pct"]}%')
-        print(f'Meets threshold (>=20%):     {preview["meets_threshold"]}')
-
-        print()
-        print('Top counterparties in preview:')
-        for cp in preview['counterparty_summary'][:5]:
-            print(f'  {cp["counterparty_name"]:<35} {cp["count"]:>3}x → {cp["category_display"]}')
-
-        print()
-        print('=== STEP 3: STALENESS CHECK ===')
-        stale_result = check_staleness('2026-05-19')
-        print(f'Is stale (>12 months): {stale_result["is_stale"]}')
-        print(f'Months old:           {stale_result["months_old"]}')
-
-        stale_old = check_staleness('2024-01-01')
-        print(f'Old date stale:       {stale_old["is_stale"]}')
-        print(f'Staleness message:    {stale_old["staleness_message"]}')
-
-        print()
-        print('=== STEP 4: DIRECTION RULE VERIFICATION ===')
-        # A credit key and debit key for the same counterparty must be different
-        sample_credit = {'counterparty_name': 'EMEDIONG STEPHEN PETER',
-                         'direction': 'credit', 'transaction_type': 'transfer_in'}
-        sample_debit  = {'counterparty_name': 'EMEDIONG STEPHEN PETER',
-                         'direction': 'debit', 'transaction_type': 'transfer_out'}
-
-        from similarity_engine import build_similarity_key
-        ck = build_similarity_key(sample_credit)
-        dk = build_similarity_key(sample_debit)
-        print(f'Credit key: {ck}')
-        print(f'Debit key:  {dk}')
-        print(f'Keys differ (must be True): {ck != dk}')
-        sys.exit(0)
 
     if len(sys.argv) < 2:
         print("Usage: python parser.py <path_to_statement_file> [--profile profile.json] [--reviews corrections.csv|json] [--no-pdf]")

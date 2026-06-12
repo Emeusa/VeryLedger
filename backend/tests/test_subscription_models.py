@@ -4,6 +4,7 @@ from app.models.statement import (
     Subscription,
     SubscriptionStatus,
     StatementJob,
+    UnresolvedTransaction,
     UsageRecord,
     UserProfile,
 )
@@ -70,3 +71,21 @@ def test_statement_job_has_page_count_column():
 
     assert page_count_column.nullable is True
     assert page_count_column.default.arg == 1
+
+
+def test_unresolved_transaction_table_and_constraints_exist():
+    assert "unresolved_transactions" in Base.metadata.tables
+
+    table = UnresolvedTransaction.__table__
+    unique_constraints = {
+        constraint.name
+        for constraint in table.constraints
+        if constraint.__class__.__name__ == "UniqueConstraint"
+    }
+    index_names = {index.name for index in table.indexes}
+
+    assert "uq_unresolved_job_transaction" in unique_constraints
+    assert table.columns["transaction_id"].unique is not True
+    assert "ix_unresolved_user_active" in index_names
+    assert "ix_unresolved_client" in index_names
+    assert "ix_unresolved_job" in index_names

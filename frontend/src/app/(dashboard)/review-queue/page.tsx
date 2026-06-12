@@ -43,6 +43,8 @@ function queueItemToClassifyTransaction(item: QueueItem) {
     counterparty_bank: item.counterparty_bank,
     counterparty_account: null,
     accounting_category: item.current_category,
+    category_display: item.current_category,
+    requires_user_review: true,
     review_reason: null,
     source_index: null,
     note: item.classification_note ?? '',

@@ -37,7 +37,7 @@ async function fetchJson<T>(url: string, token?: string): Promise<T> {
 function WaitingState({ job }: { job: StatementJob }) {
   return (
     <div className="mx-auto max-w-2xl">
-      <Card className="rounded-lg border border-slate-200 bg-white">
+      <Card className="border-slate-300/70 bg-card">
         <CardContent className="flex flex-col items-center p-10 text-center">
           <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-lg bg-blue-50">
             <Clock className="h-7 w-7 animate-pulse text-blue-600" />
@@ -65,7 +65,7 @@ function WaitingState({ job }: { job: StatementJob }) {
 function ErrorState({ message }: { message: string }) {
   return (
     <div className="mx-auto max-w-2xl">
-      <Card className="rounded-lg border border-red-200 bg-white">
+      <Card className="border-red-200 bg-card">
         <CardContent className="flex flex-col items-center p-10 text-center">
           <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-lg bg-red-50">
             <FileWarning className="h-7 w-7 text-red-600" />
@@ -124,11 +124,10 @@ export default async function ReportPage({ params }: PageProps) {
 
   let report: FullReport
   try {
-    const download = await fetchJson<{ download_url: string }>(
-      `${apiUrl}/statements/jobs/${jobId}/download/json`,
+    report = await fetchJson<FullReport>(
+      `${apiUrl}/statements/jobs/${jobId}/report`,
       session.access_token
     )
-    report = await fetchJson<FullReport>(download.download_url)
   } catch {
     return <ErrorState message="The completed report could not be downloaded. Please try again later." />
   }
@@ -138,8 +137,8 @@ export default async function ReportPage({ params }: PageProps) {
   const showFilename = Boolean(job.report_name?.trim())
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div className="mx-auto w-full max-w-[1680px] space-y-6">
+      <div className="flex flex-col gap-4 border-b border-slate-300/70 pb-5 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-bold text-slate-900">{reportTitle}</h1>

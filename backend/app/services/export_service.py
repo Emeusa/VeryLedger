@@ -575,7 +575,7 @@ def generate_bai2(report: Dict) -> bytes:
     transactions = _filter_real_transactions(report.get('transactions', []))
 
     account_number = metadata.get('account_number', 'UNKNOWN')
-    sender_id = 'BSTATANALYSIS'
+    sender_id = 'VERYLEDGER'
     receiver_id = metadata.get('account_name', 'CLIENT').upper().replace(' ', '')[:16]
     now = datetime.now(timezone.utc)
     date_str = now.strftime('%y%m%d')

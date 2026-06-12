@@ -1,4 +1,4 @@
-# BStatAnalysis Agent Guide
+# VeryLedger Agent Guide
 
 Work with minimal context. Use `rg` first, then read only the files directly
 related to the task.

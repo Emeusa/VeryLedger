@@ -14,7 +14,6 @@ import {
 import type { CashFlowStatement } from '@/lib/types/report'
 import type { Transaction } from '@/lib/types/statement'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { statementsApi } from '@/lib/api/statements'
 import { cn } from '@/lib/utils/classNames'
@@ -275,16 +274,16 @@ export function CategoryDeepDive({ cashFlow, jobId, transactions, reportLabel }:
 
   if (!selected) {
     return (
-      <Card className="rounded-lg border border-slate-200 bg-white">
-        <CardHeader>
-          <CardTitle>Category deep dive</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="rounded-lg border border-dashed border-slate-200 p-6 text-sm text-slate-600">
+      <section className="overflow-hidden rounded-lg border border-slate-300/70 bg-card">
+        <div className="border-b border-slate-300/70 bg-slate-100/60 px-4 py-3">
+          <h2 className="text-base font-semibold text-slate-950">Category deep dive</h2>
+        </div>
+        <div className="p-4">
+          <div className="rounded-lg border border-dashed border-slate-300/70 bg-slate-50/60 p-6 text-sm text-slate-600">
             No income, expense, or gambling categories were found in this report.
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
     )
   }
 
@@ -439,10 +438,10 @@ export function CategoryDeepDive({ cashFlow, jobId, transactions, reportLabel }:
   const SideIcon = tone.icon
 
   return (
-    <Card className="rounded-lg border border-slate-200 bg-white">
-      <CardHeader className="gap-4 sm:flex sm:flex-row sm:items-start sm:justify-between">
+    <section className="overflow-hidden rounded-lg border border-slate-300/70 bg-card">
+      <div className="flex flex-col gap-4 border-b border-slate-300/70 bg-slate-100/60 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <CardTitle>Category deep dive</CardTitle>
+          <h2 className="text-base font-semibold text-slate-950">Category deep dive</h2>
           <p className="mt-1 text-sm text-slate-500">
             Operating income, expense, and gambling detail from the parsed transactions.
           </p>
@@ -451,7 +450,7 @@ export function CategoryDeepDive({ cashFlow, jobId, transactions, reportLabel }:
           <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
             Category
             <select
-              className="h-9 min-w-64 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-900 outline-none transition-colors focus:border-blue-500 focus:ring-3 focus:ring-blue-100"
+              className="h-9 min-w-64 rounded-lg border border-slate-300 bg-card px-3 text-sm font-medium text-slate-900 outline-none transition-colors focus:border-blue-500 focus:ring-3 focus:ring-blue-100"
               value={selected.id}
               onChange={(event) => setSelectedId(event.target.value)}
             >
@@ -495,9 +494,9 @@ export function CategoryDeepDive({ cashFlow, jobId, transactions, reportLabel }:
             </Button>
           </div>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        <div className="flex flex-col gap-4 rounded-lg border border-slate-200 p-4 md:flex-row md:items-center md:justify-between">
+      </div>
+      <div className="space-y-5 p-4">
+        <div className="flex flex-col gap-4 rounded-lg border border-slate-300/70 bg-slate-50/60 p-4 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-3">
             <div className={cn('flex h-11 w-11 items-center justify-center rounded-lg', tone.bg, tone.text)}>
               <SideIcon className="h-5 w-5" />
@@ -514,28 +513,28 @@ export function CategoryDeepDive({ cashFlow, jobId, transactions, reportLabel }:
         </div>
 
         <div className="grid gap-3 md:grid-cols-4">
-          <div className="rounded-lg bg-slate-50 p-4">
+          <div className="rounded-lg bg-slate-100/70 p-4">
             <div className="flex items-center gap-2 text-sm text-slate-500">
               <ReceiptText className="h-4 w-4" />
               Total
             </div>
             <p className="mt-2 text-lg font-semibold text-slate-950">{formatNaira(selected.total)}</p>
           </div>
-          <div className="rounded-lg bg-slate-50 p-4">
+          <div className="rounded-lg bg-slate-100/70 p-4">
             <div className="flex items-center gap-2 text-sm text-slate-500">
               <Calculator className="h-4 w-4" />
               Average
             </div>
             <p className="mt-2 text-lg font-semibold text-slate-950">{formatNaira(average)}</p>
           </div>
-          <div className="rounded-lg bg-slate-50 p-4">
+          <div className="rounded-lg bg-slate-100/70 p-4">
             <div className="flex items-center gap-2 text-sm text-slate-500">
               <Users className="h-4 w-4" />
               Transactions
             </div>
             <p className="mt-2 text-lg font-semibold text-slate-950">{selected.count.toLocaleString()}</p>
           </div>
-          <div className="rounded-lg bg-slate-50 p-4">
+          <div className="rounded-lg bg-slate-100/70 p-4">
             <div className="flex items-center gap-2 text-sm text-slate-500">
               <Percent className="h-4 w-4" />
               Report share
@@ -546,7 +545,7 @@ export function CategoryDeepDive({ cashFlow, jobId, transactions, reportLabel }:
         </div>
 
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(280px,0.8fr)]">
-          <div className="rounded-lg border border-slate-200 p-4">
+          <div className="rounded-lg border border-slate-300/70 bg-slate-50/50 p-4">
             <div className="mb-4 flex items-center justify-between gap-3">
               <h3 className="text-sm font-semibold text-slate-950">Monthly trend</h3>
               <span className="text-xs text-slate-500">{trendRows.length.toLocaleString()} months</span>
@@ -566,14 +565,14 @@ export function CategoryDeepDive({ cashFlow, jobId, transactions, reportLabel }:
                   </div>
                 ))
               ) : (
-                <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
+                <p className="rounded-lg bg-slate-100/70 p-4 text-sm text-slate-600">
                   No dated transactions were found for this category.
                 </p>
               )}
             </div>
           </div>
 
-          <div className="rounded-lg border border-slate-200 p-4">
+          <div className="rounded-lg border border-slate-300/70 bg-slate-50/50 p-4">
             <div className="mb-4 flex items-center justify-between gap-3">
               <h3 className="text-sm font-semibold text-slate-950">Top counterparties</h3>
               <span className="text-xs text-slate-500">By value</span>
@@ -591,7 +590,7 @@ export function CategoryDeepDive({ cashFlow, jobId, transactions, reportLabel }:
                 </div>
               ))}
               {topCounterparties.length === 0 && (
-                <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
+                <p className="rounded-lg bg-slate-100/70 p-4 text-sm text-slate-600">
                   No counterparties were found for this category.
                 </p>
               )}
@@ -599,8 +598,8 @@ export function CategoryDeepDive({ cashFlow, jobId, transactions, reportLabel }:
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-200">
-          <div className="flex flex-col gap-1 border-b border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="overflow-hidden rounded-lg border border-slate-300/70 bg-card">
+          <div className="flex flex-col gap-1 border-b border-slate-300/70 bg-slate-100/60 p-4 sm:flex-row sm:items-center sm:justify-between">
             <h3 className="text-sm font-semibold text-slate-950">Transactions</h3>
             <p className="text-xs text-slate-500">
               Showing {visibleTransactions.length.toLocaleString()} of {selectedTransactions.length.toLocaleString()}
@@ -621,10 +620,10 @@ export function CategoryDeepDive({ cashFlow, jobId, transactions, reportLabel }:
                 return (
                   <TableRow key={transaction.transaction_id}>
                     <TableCell className="text-slate-600">{transaction.trans_date || '-'}</TableCell>
-                    <TableCell className="max-w-96 whitespace-normal font-medium text-slate-900">
+                    <TableCell className="min-w-0 max-w-96 whitespace-normal break-words font-medium text-slate-900 [overflow-wrap:anywhere]">
                       {transaction.description_raw || '-'}
                     </TableCell>
-                    <TableCell className="max-w-56 whitespace-normal text-slate-600">
+                    <TableCell className="min-w-0 max-w-56 whitespace-normal break-words text-slate-600 [overflow-wrap:anywhere]">
                       {transaction.counterparty_name || 'Unspecified'}
                     </TableCell>
                     <TableCell className={cn('text-right font-semibold', tone.text)}>
@@ -643,7 +642,7 @@ export function CategoryDeepDive({ cashFlow, jobId, transactions, reportLabel }:
             </TableBody>
           </Table>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   )
 }

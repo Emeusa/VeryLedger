@@ -2,6 +2,7 @@ import json
 import os
 import sys
 import uuid
+import asyncio
 from pathlib import Path
 from typing import List
 
@@ -17,7 +18,13 @@ from app.models.statement import JobStatus, PlanName, ReferenceTransferLog, Stat
 from app.routers.statements import _refresh_report_after_classification
 from app.services.plan_limits import PLAN_LIMITS
 from app.services.queue_sync_service import mark_resolved
-from app.services.storage_service import download_file, upload_file
+from app.services.report_metrics_service import extract_latest_net_position
+from app.services.report_cache_service import (
+    ReportLoadError,
+    load_report,
+    report_error_detail,
+    save_report,
+)
 
 STATEMENT_PARSER_PATH = Path(__file__).resolve().parents[3] / "statement-parser"
 if str(STATEMENT_PARSER_PATH) not in sys.path:
@@ -103,23 +110,38 @@ async def find_eligible_references(
 
     from reference_transfer_engine import check_staleness
 
-    eligible = []
-    for job in all_jobs:
+    async def load_job_metadata(job: StatementJob) -> tuple[StatementJob, dict | None]:
         if not job.json_report_key:
-            continue
+            return job, None
 
         cache_key = f"{CACHE_PREFIX}job_meta:{job.id}"
         cached_meta = await redis.get(cache_key)
 
         if cached_meta:
-            job_meta = json.loads(cached_meta)
-        else:
-            try:
-                report = await _load_report(job, redis)
-                job_meta = report.get("metadata", {})
-                await redis.setex(cache_key, 3600, json.dumps(job_meta, default=str))
-            except Exception:
-                continue
+            return job, json.loads(cached_meta)
+
+        try:
+            report = await asyncio.wait_for(_load_report(job, redis), timeout=3.0)
+            job_meta = report.get("metadata", {})
+            await redis.setex(cache_key, 3600, json.dumps(job_meta, default=str))
+            return job, job_meta
+        except Exception as exc:
+            logger.warning(
+                "reference_transfer_metadata_load_skipped",
+                job_id=str(job.id),
+                error_type=type(exc).__name__,
+            )
+            return job, None
+
+    metadata_results = await asyncio.gather(
+        *(load_job_metadata(job) for job in all_jobs),
+        return_exceptions=False,
+    )
+
+    eligible = []
+    for job, job_meta in metadata_results:
+        if not job_meta:
+            continue
 
         if (
             job_meta.get("account_number") != target_account
@@ -328,13 +350,20 @@ async def apply_reference_transfer(
     target_report["transactions"] = updated_transactions
     _refresh_report_after_classification(target_report)
     await _save_report(target_job, target_report, redis)
-    await mark_resolved(list(audit.keys()), "reference_transfer", db)
+    await mark_resolved(
+        list(audit.keys()),
+        "reference_transfer",
+        db,
+        user_id=user_id,
+        job_id=job_id,
+    )
     target_job.requires_review_count = int(
         target_report.get("cash_flow_statement", {})
         .get("unresolved", {})
         .get("count", 0)
         or 0
     )
+    target_job.latest_net_position = extract_latest_net_position(target_report)
 
     log_entry = ReferenceTransferLog(
         user_id=user_id,
@@ -444,44 +473,23 @@ async def _get_completed_job(job_id: str, user_id: str, db: AsyncSession) -> Sta
 
 
 async def _load_report(job: StatementJob, redis: aioredis.Redis) -> dict:
-    cache_key = f"{CACHE_PREFIX}full_report:{job.id}"
-    cached = await redis.get(cache_key)
-    if cached:
-        return json.loads(cached)
-
-    report_bytes = await download_file(job.json_report_key)
-    if not report_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"code": "REPORT_NOT_FOUND", "message": "JSON report file not available"},
-        )
-
     try:
-        report = json.loads(report_bytes.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
+        return await load_report(job, redis)
+    except ReportLoadError as exc:
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail={"code": "REPORT_INVALID", "message": "Stored JSON report could not be read"},
-        )
-
-    await redis.setex(cache_key, 3600, json.dumps(report, default=str))
-    return report
+            status_code=exc.status_code,
+            detail=report_error_detail(exc),
+        ) from exc
 
 
 async def _save_report(job: StatementJob, full_report: dict, redis: aioredis.Redis) -> None:
-    report_bytes = json.dumps(
-        full_report,
-        default=str,
-        ensure_ascii=False,
-    ).encode("utf-8")
-    await upload_file(
-        file_bytes=report_bytes,
-        storage_key=job.json_report_key,
-        content_type="application/json",
-    )
-
-    cache_key = f"{CACHE_PREFIX}full_report:{job.id}"
-    await redis.setex(cache_key, 3600, json.dumps(full_report, default=str))
+    try:
+        await save_report(job, full_report, redis)
+    except ReportLoadError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=report_error_detail(exc),
+        ) from exc
 
 
 def _validate_same_account(target_meta: dict, reference_meta: dict) -> None:

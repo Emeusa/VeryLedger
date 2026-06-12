@@ -16,7 +16,6 @@ import {
   FileSpreadsheet,
   FileText,
   LockKeyhole,
-  PiggyBank,
   ReceiptText,
   ShieldCheck,
   Sparkles,
@@ -26,6 +25,7 @@ import {
   WalletCards,
 } from 'lucide-react'
 import { PublicNavbar } from '@/components/layout/PublicNavbar'
+import { BrandLogo } from '@/components/layout/BrandLogo'
 import { HeadlineCards } from '@/components/dashboard/HeadlineCards'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { dashboardApi, type DashboardSummary } from '@/lib/api/dashboard'
@@ -164,6 +164,13 @@ const CATEGORY_ROWS = [
 
 const PLAN_ORDER = ['free', 'business', 'practice']
 
+const DEFAULT_DASHBOARD_SUMMARY: DashboardSummary = {
+  latestNetPosition: 0,
+  completedStatements: 0,
+  pendingReview: 0,
+  uploadedThisMonth: 0,
+}
+
 const PLAN_ICONS = {
   free: Sparkles,
   business: BadgeCheck,
@@ -244,7 +251,7 @@ function ReportPreview({
   if (isAuthenticated) {
     if (isLoading) {
       return (
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-md">
+        <div className="w-full rounded-lg border border-slate-300/70 bg-card/95 p-4 shadow-sm sm:p-5 lg:p-6">
           <div className="flex items-start justify-between gap-4">
             <div>
               <div className="h-6 w-32 rounded bg-slate-100" />
@@ -252,40 +259,30 @@ function ReportPreview({
             </div>
             <div className="h-10 w-36 rounded-lg bg-slate-100" />
           </div>
-          <div className="mt-8 grid gap-4 sm:grid-cols-2">
+          <div className="mt-6 grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
             {[0, 1, 2, 3].map((item) => (
-              <div key={item} className="h-28 rounded-lg bg-slate-100" />
+              <div key={item} className="h-24 rounded-lg bg-slate-100" />
             ))}
           </div>
         </div>
       )
     }
 
-    if (hasError || !metrics) {
-      return (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 shadow-md">
-          <p className="text-xs font-medium uppercase tracking-wide text-amber-700">Dashboard</p>
-          <h2 className="mt-2 text-lg font-semibold text-slate-900">Stats could not be loaded</h2>
-          <p className="mt-3 text-sm leading-6 text-slate-500">
-            Open your dashboard to view uploaded statements, processing status, and recent report results.
-          </p>
-          <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-            <Link href="/dashboard" className={cn(buttonVariants({ variant: 'outline' }))}>
-              Go to Dashboard
-            </Link>
-          </div>
-        </div>
-      )
-    }
+    const previewMetrics = metrics ?? DEFAULT_DASHBOARD_SUMMARY
 
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-md">
+      <div className="w-full rounded-lg border border-slate-300/70 bg-card/95 p-4 shadow-sm sm:p-5 lg:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h2 className="text-xl font-bold text-slate-950">Dashboard</h2>
             <p className="mt-2 text-sm leading-6 text-slate-500">
               Track uploaded statements, processing status, and recent report results.
             </p>
+            {hasError && (
+              <p className="mt-2 text-xs font-medium text-amber-700">
+                Live stats are temporarily unavailable. Open the dashboard for the latest details.
+              </p>
+            )}
           </div>
           <div className="flex gap-2">
             <Link
@@ -297,8 +294,8 @@ function ReportPreview({
             </Link>
           </div>
         </div>
-        <div className="mt-8">
-          <HeadlineCards metrics={metrics} />
+        <div className="mt-6">
+          <HeadlineCards metrics={previewMetrics} compact />
         </div>
       </div>
     )
@@ -416,8 +413,16 @@ export default function LandingPage() {
       <PublicNavbar />
 
       <section className="bg-slate-50 pt-24">
-        <div className="section">
-          <div className="grid gap-10 pb-12 pt-10 lg:grid-cols-[0.95fr_1.05fr] lg:items-center lg:pb-16">
+        <div className={cn(
+          'mx-auto px-4 sm:px-6 lg:px-8',
+          isAuthenticated ? 'max-w-[1480px]' : 'max-w-[1120px]'
+        )}>
+          <div className={cn(
+            'grid gap-10 pb-12 pt-10 lg:items-center lg:pb-16',
+            isAuthenticated
+              ? 'lg:grid-cols-[minmax(260px,0.55fr)_minmax(760px,1.45fr)] xl:grid-cols-[minmax(280px,0.5fr)_minmax(900px,1.5fr)]'
+              : 'lg:grid-cols-[0.95fr_1.05fr]'
+          )}>
             <div>
               <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-brand-100 bg-white px-3 py-1.5 text-xs font-semibold text-brand-700 shadow-sm">
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-50">
@@ -675,12 +680,7 @@ export default function LandingPage() {
 
           <footer className="flex flex-col justify-between gap-6 pt-8 md:flex-row md:items-center">
             <div>
-              <div className="flex items-center gap-2">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600">
-                  <PiggyBank className="h-5 w-5 text-white" />
-                </div>
-                <span className="text-sm font-bold text-white">BStatAnalysis</span>
-              </div>
+              <BrandLogo className="rounded-xl bg-white px-3 py-2" imageClassName="w-36" />
               <p className="mt-2 text-xs text-slate-500">Financial clarity from Nigerian bank statements.</p>
             </div>
 

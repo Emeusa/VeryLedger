@@ -11,8 +11,10 @@ from fastapi import HTTPException
 from app.routers.health import health_check
 from app.routers import reference_transfer, statements
 from app.models.statement import JobStatus
+from app.services.report_metrics_service import extract_latest_net_position
 from app.tasks import parse_tasks
 from app.tasks.parse_tasks import STATEMENT_PARSER_PATH
+from manual_classification_engine import apply_manual_classification, preview_manual_classification
 
 
 class FakeDb:
@@ -317,6 +319,85 @@ def test_similar_classification_does_not_mix_transfer_direction():
     assert report["transactions"][2]["requires_user_review"] is True
 
 
+def test_single_classification_can_edit_already_classified_transaction():
+    report = _classification_report()
+    report["transactions"][0].update({
+        "accounting_category": "expense_fuel",
+        "category_display": "Fuel",
+        "category_group": "Expenses",
+        "category_subgroup": "Fuel",
+        "requires_user_review": False,
+        "review_status": "reviewed",
+        "user_classified": True,
+    })
+
+    result = statements._classify_report_transactions(
+        report,
+        "tx-1",
+        "expense_transfer_out",
+        "single",
+        reviewed_at="2026-06-01T10:00:00+00:00",
+    )
+
+    assert result["affected_transaction_ids"] == ["tx-1"]
+    assert result["affected_count"] == 1
+    assert report["transactions"][0]["category_display"] == "Transfer Sent"
+    assert report["transactions"][0]["requires_user_review"] is False
+    assert report["transactions"][0]["review_status"] == "reviewed"
+    assert report["transactions"][1]["accounting_category"] == "review_transfer_out"
+    assert report["transactions"][1]["requires_user_review"] is True
+
+
+def test_parser_engine_previews_edit_without_mutating_report():
+    report = _classification_report()
+    report["transactions"][0].update({
+        "accounting_category": "expense_fuel",
+        "category_display": "Fuel",
+        "category_group": "Expenses",
+        "category_subgroup": "Fuel",
+        "requires_user_review": False,
+        "review_status": "reviewed",
+        "user_classified": True,
+    })
+
+    preview = preview_manual_classification(
+        report,
+        "tx-1",
+        "expense_transfer_out",
+        "single",
+    )
+
+    assert preview["operation_type"] == "edit"
+    assert preview["affected_transaction_ids"] == ["tx-1"]
+    assert report["transactions"][0]["category_display"] == "Fuel"
+
+
+def test_parser_engine_similar_updates_only_review_eligible_matches():
+    report = _classification_report()
+    report["transactions"][1].update({
+        "accounting_category": "expense_fuel",
+        "category_display": "Fuel",
+        "category_group": "Expenses",
+        "category_subgroup": "Fuel",
+        "requires_user_review": False,
+        "review_status": "reviewed",
+        "user_classified": True,
+    })
+
+    result = apply_manual_classification(
+        report,
+        "tx-1",
+        "expense_transfer_out",
+        "similar",
+        reviewed_at="2026-06-01T10:00:00+00:00",
+    )
+
+    assert result["operation_type"] == "classify"
+    assert result["affected_transaction_ids"] == ["tx-1"]
+    assert report["transactions"][0]["category_display"] == "Transfer Sent"
+    assert report["transactions"][1]["accounting_category"] == "expense_fuel"
+
+
 def test_invalid_classification_category_is_rejected():
     with pytest.raises(HTTPException) as exc_info:
         statements._classify_report_transactions(
@@ -404,12 +485,43 @@ class FakeTask:
         return SimpleNamespace(id="task-1")
 
 
+class FakeTaskResultSource:
+    def __init__(self, state, result=None):
+        self.state = state
+        self.result = result
+
+    def AsyncResult(self, task_id):
+        return SimpleNamespace(state=self.state, result=self.result)
+
+
+async def fake_classification_report_download(storage_key):
+    return json.dumps(_classification_report()).encode("utf-8")
+
+
+async def fake_classification_load_report(job, redis):
+    return _classification_report()
+
+
+async def fake_classification_save_report(job, report, redis):
+    job.saved_report = report
+
+
+async def fake_mark_resolved(transaction_ids, method, db, *, user_id=None, job_id=None):
+    db.resolved = {
+        "transaction_ids": list(transaction_ids),
+        "method": method,
+        "user_id": user_id,
+        "job_id": job_id,
+    }
+    return len(transaction_ids)
+
+
 def auth_user(plan="business"):
     return {"sub": "user-1", "profile": SimpleNamespace(plan=plan)}
 
 
 @pytest.mark.asyncio
-async def test_classification_endpoint_queues_task(monkeypatch):
+async def test_classification_endpoint_saves_synchronously(monkeypatch):
     job_id = str(uuid.uuid4())
     job = SimpleNamespace(
         id=uuid.UUID(job_id),
@@ -420,8 +532,9 @@ async def test_classification_endpoint_queues_task(monkeypatch):
         requires_review_count=3,
     )
     db = FakeClassificationDb(job)
-    fake_task = FakeTask()
-    monkeypatch.setattr(statements, "classify_report_transactions_task", fake_task)
+    monkeypatch.setattr(statements, "load_report", fake_classification_load_report)
+    monkeypatch.setattr(statements, "save_report", fake_classification_save_report)
+    monkeypatch.setattr(statements, "mark_resolved", fake_mark_resolved)
 
     response = await statements.classify_report_transactions(
         job_id,
@@ -434,26 +547,19 @@ async def test_classification_endpoint_queues_task(monkeypatch):
         auth_user("business"),
     )
 
-    assert response["status"] == "queued"
-    assert response["task_id"] == "task-1"
-    assert response["affected_transaction_ids"] == ["tx-1"]
-    assert response["affected_count"] == 1
-    assert response["unresolved_count"] is None
+    assert response["status"] == "completed"
+    assert response["operation_type"] == "classify"
+    assert response["affected_transaction_ids"] == ["tx-1", "tx-2"]
+    assert response["affected_count"] == 2
+    assert response["unresolved_count"] == 1
     assert response["pdf_updated"] is False
-    assert fake_task.calls == [
-        {
-            "args": [
-                job_id,
-                "user-1",
-                "tx-1",
-                "expense_transfer_out",
-                "similar",
-                None,
-            ],
-            "kwargs": None,
-        }
-    ]
-    assert db.committed is False
+    assert db.resolved == {
+        "transaction_ids": ["tx-1", "tx-2"],
+        "method": "bulk",
+        "user_id": "user-1",
+        "job_id": job_id,
+    }
+    assert db.committed is True
 
 
 @pytest.mark.asyncio
@@ -468,9 +574,6 @@ async def test_json_download_does_not_regenerate_pdf(monkeypatch):
     )
     db = FakeDownloadDb(job)
 
-    async def fail_download_file(storage_key):
-        raise AssertionError("JSON download should not load report bytes")
-
     async def fail_upload_file(*args, **kwargs):
         raise AssertionError("JSON download should not upload a PDF")
 
@@ -481,7 +584,6 @@ async def test_json_download_does_not_regenerate_pdf(monkeypatch):
         assert storage_key == job.json_report_key
         return "https://signed.example/report.json"
 
-    monkeypatch.setattr(statements, "download_file", fail_download_file)
     monkeypatch.setattr(statements, "upload_file", fail_upload_file)
     monkeypatch.setattr(statements, "_render_full_report_pdf_bytes", fail_render)
     monkeypatch.setattr(statements, "generate_presigned_url", fake_presigned_url)
@@ -510,9 +612,9 @@ async def test_pdf_download_regenerates_and_uploads_before_signing(monkeypatch):
     }
     calls = {}
 
-    async def fake_download_file(storage_key):
-        assert storage_key == job.json_report_key
-        return json.dumps(report).encode("utf-8")
+    async def fake_load_report(load_job, redis):
+        assert load_job is job
+        return report
 
     def fake_render(render_report):
         calls["render_report"] = render_report
@@ -531,7 +633,7 @@ async def test_pdf_download_regenerates_and_uploads_before_signing(monkeypatch):
         calls["signed_key"] = storage_key
         return "https://signed.example/report.pdf"
 
-    monkeypatch.setattr(statements, "download_file", fake_download_file)
+    monkeypatch.setattr(statements, "load_report", fake_load_report)
     monkeypatch.setattr(statements, "_render_full_report_pdf_bytes", fake_render)
     monkeypatch.setattr(statements, "upload_file", fake_upload_file)
     monkeypatch.setattr(statements, "generate_presigned_url", fake_presigned_url)
@@ -551,7 +653,7 @@ async def test_pdf_download_regenerates_and_uploads_before_signing(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_classification_endpoint_saves_custom_label_before_queue(monkeypatch):
+async def test_classification_endpoint_saves_custom_label(monkeypatch):
     job_id = str(uuid.uuid4())
     job = SimpleNamespace(
         id=uuid.UUID(job_id),
@@ -562,8 +664,9 @@ async def test_classification_endpoint_saves_custom_label_before_queue(monkeypat
         requires_review_count=3,
     )
     db = FakeClassificationDb(job)
-    fake_task = FakeTask()
-    monkeypatch.setattr(statements, "classify_report_transactions_task", fake_task)
+    monkeypatch.setattr(statements, "load_report", fake_classification_load_report)
+    monkeypatch.setattr(statements, "save_report", fake_classification_save_report)
+    monkeypatch.setattr(statements, "mark_resolved", fake_mark_resolved)
 
     response = await statements.classify_report_transactions(
         job_id,
@@ -577,7 +680,8 @@ async def test_classification_endpoint_saves_custom_label_before_queue(monkeypat
         auth_user("free"),
     )
 
-    assert response["status"] == "queued"
+    assert response["status"] == "completed"
+    assert response["operation_type"] == "classify"
     assert response["category_display"] == "Supplier Payments"
     assert db.flushed is True
     assert db.committed is True
@@ -601,8 +705,6 @@ async def test_classification_endpoint_rejects_bulk_on_free_plan(monkeypatch):
         requires_review_count=3,
     )
     db = FakeClassificationDb(job)
-    fake_task = FakeTask()
-    monkeypatch.setattr(statements, "classify_report_transactions_task", fake_task)
 
     with pytest.raises(HTTPException) as exc_info:
         await statements.classify_report_transactions(
@@ -619,7 +721,101 @@ async def test_classification_endpoint_rejects_bulk_on_free_plan(monkeypatch):
     assert exc_info.value.status_code == 403
     assert exc_info.value.detail["code"] == "FEATURE_NOT_ON_PLAN"
     assert exc_info.value.detail["feature"] == "bulk_classification"
-    assert fake_task.calls == []
+
+
+@pytest.mark.asyncio
+async def test_classification_endpoint_rejects_edit_on_free_plan(monkeypatch):
+    job_id = str(uuid.uuid4())
+    job = SimpleNamespace(
+        id=uuid.UUID(job_id),
+        user_id="user-1",
+        status=JobStatus.COMPLETED,
+        json_report_key="reports/user-1/report.json",
+        pdf_report_key="reports/user-1/report.pdf",
+        requires_review_count=3,
+    )
+    report = _classification_report()
+    report["transactions"][0].update({
+        "accounting_category": "expense_fuel",
+        "category_display": "Fuel",
+        "category_group": "Expenses",
+        "category_subgroup": "Fuel",
+        "requires_user_review": False,
+        "review_status": "reviewed",
+        "user_classified": True,
+    })
+
+    async def fake_load_report(load_job, redis):
+        assert load_job is job
+        return report
+
+    db = FakeClassificationDb(job)
+    monkeypatch.setattr(statements, "load_report", fake_load_report)
+
+    with pytest.raises(HTTPException) as exc_info:
+        await statements.classify_report_transactions(
+            job_id,
+            {
+                "transaction_id": "tx-1",
+                "accounting_category": "expense_transfer_out",
+                "scope": "single",
+            },
+            db,
+            auth_user("free"),
+        )
+
+    assert exc_info.value.status_code == 403
+    assert exc_info.value.detail["code"] == "FEATURE_NOT_ON_PLAN"
+    assert exc_info.value.detail["feature"] == "classification_edit"
+
+
+@pytest.mark.asyncio
+async def test_classification_endpoint_allows_edit_on_business_plan(monkeypatch):
+    job_id = str(uuid.uuid4())
+    job = SimpleNamespace(
+        id=uuid.UUID(job_id),
+        user_id="user-1",
+        status=JobStatus.COMPLETED,
+        json_report_key="reports/user-1/report.json",
+        pdf_report_key="reports/user-1/report.pdf",
+        requires_review_count=3,
+    )
+    report = _classification_report()
+    report["transactions"][0].update({
+        "accounting_category": "expense_fuel",
+        "category_display": "Fuel",
+        "category_group": "Expenses",
+        "category_subgroup": "Fuel",
+        "requires_user_review": False,
+        "review_status": "reviewed",
+        "user_classified": True,
+    })
+
+    async def fake_load_report(load_job, redis):
+        assert load_job is job
+        return report
+
+    db = FakeClassificationDb(job)
+    monkeypatch.setattr(statements, "load_report", fake_load_report)
+    monkeypatch.setattr(statements, "save_report", fake_classification_save_report)
+    monkeypatch.setattr(statements, "mark_resolved", fake_mark_resolved)
+
+    response = await statements.classify_report_transactions(
+        job_id,
+        {
+            "transaction_id": "tx-1",
+            "accounting_category": "expense_transfer_out",
+            "scope": "single",
+        },
+        db,
+        auth_user("business"),
+    )
+
+    assert response["status"] == "completed"
+    assert response["operation_type"] == "edit"
+    assert response["affected_transaction_ids"] == ["tx-1"]
+    assert db.resolved["method"] == "manual"
+    assert db.committed is True
 
 
 @pytest.mark.asyncio
@@ -634,8 +830,9 @@ async def test_classification_endpoint_allows_bulk_on_practice_plan(monkeypatch)
         requires_review_count=3,
     )
     db = FakeClassificationDb(job)
-    fake_task = FakeTask()
-    monkeypatch.setattr(statements, "classify_report_transactions_task", fake_task)
+    monkeypatch.setattr(statements, "load_report", fake_classification_load_report)
+    monkeypatch.setattr(statements, "save_report", fake_classification_save_report)
+    monkeypatch.setattr(statements, "mark_resolved", fake_mark_resolved)
 
     response = await statements.classify_report_transactions(
         job_id,
@@ -648,8 +845,59 @@ async def test_classification_endpoint_allows_bulk_on_practice_plan(monkeypatch)
         auth_user("practice"),
     )
 
-    assert response["status"] == "queued"
-    assert fake_task.calls[0]["args"][4] == "similar"
+    assert response["status"] == "completed"
+    assert response["operation_type"] == "classify"
+    assert response["affected_transaction_ids"] == ["tx-1", "tx-2"]
+    assert db.resolved["method"] == "bulk"
+
+
+@pytest.mark.asyncio
+async def test_classification_task_status_returns_completed_result(monkeypatch):
+    job_id = str(uuid.uuid4())
+    job = SimpleNamespace(id=uuid.UUID(job_id), user_id="user-1")
+    task_result = {
+        "job_id": job_id,
+        "status": "completed",
+        "operation_type": "edit",
+        "affected_transaction_ids": ["tx-1"],
+        "affected_count": 1,
+    }
+    monkeypatch.setattr(
+        statements,
+        "classify_report_transactions_task",
+        FakeTaskResultSource("SUCCESS", task_result),
+    )
+
+    response = await statements.get_classification_task_status(
+        job_id,
+        "task-1",
+        FakeClassificationDb(job),
+        auth_user("business"),
+    )
+
+    assert response["status"] == "completed"
+    assert response["result"] == task_result
+
+
+@pytest.mark.asyncio
+async def test_classification_task_status_returns_failed(monkeypatch):
+    job_id = str(uuid.uuid4())
+    job = SimpleNamespace(id=uuid.UUID(job_id), user_id="user-1")
+    monkeypatch.setattr(
+        statements,
+        "classify_report_transactions_task",
+        FakeTaskResultSource("FAILURE", RuntimeError("boom")),
+    )
+
+    response = await statements.get_classification_task_status(
+        job_id,
+        "task-1",
+        FakeClassificationDb(job),
+        auth_user("business"),
+    )
+
+    assert response["status"] == "failed"
+    assert response["error"] == "Classification failed. Please try again."
 
 
 @pytest.mark.asyncio
@@ -713,7 +961,7 @@ async def test_list_custom_category_labels_returns_user_labels():
 
 
 @pytest.mark.asyncio
-async def test_classification_endpoint_fails_when_queue_unavailable(monkeypatch):
+async def test_classification_endpoint_fails_when_save_unavailable(monkeypatch):
     job_id = str(uuid.uuid4())
     job = SimpleNamespace(
         id=uuid.UUID(job_id),
@@ -725,11 +973,12 @@ async def test_classification_endpoint_fails_when_queue_unavailable(monkeypatch)
     )
     db = FakeClassificationDb(job)
 
-    class FailingTask:
-        def apply_async(self, args=None, kwargs=None):
-            raise ConnectionError("redis down")
+    monkeypatch.setattr(statements, "load_report", fake_classification_load_report)
 
-    monkeypatch.setattr(statements, "classify_report_transactions_task", FailingTask())
+    async def fail_save_report(job, report, redis):
+        raise RuntimeError("storage down")
+
+    monkeypatch.setattr(statements, "save_report", fail_save_report)
 
     with pytest.raises(HTTPException) as exc_info:
         await statements.classify_report_transactions(
@@ -744,8 +993,9 @@ async def test_classification_endpoint_fails_when_queue_unavailable(monkeypatch)
         )
 
     assert exc_info.value.status_code == 503
-    assert exc_info.value.detail["code"] == "CLASSIFICATION_QUEUE_UNAVAILABLE"
+    assert exc_info.value.detail["code"] == "CLASSIFICATION_SAVE_FAILED"
     assert db.committed is False
+    assert db.rolled_back is True
 
 
 @pytest.mark.asyncio
@@ -831,7 +1081,7 @@ class FakeStorageClient:
         self.puts.append(kwargs)
 
 
-def test_classification_task_updates_json_pdf_and_review_count(monkeypatch):
+def test_classification_task_updates_json_cache_and_review_count(monkeypatch):
     job_id = str(uuid.uuid4())
     report = _classification_report()
     job = SimpleNamespace(
@@ -844,8 +1094,6 @@ def test_classification_task_updates_json_pdf_and_review_count(monkeypatch):
     )
     db = FakeSyncDb(job)
     storage = FakeStorageClient(report)
-    monkeypatch.setattr(statements, "_render_full_report_pdf_bytes", lambda cash_flow: b"%PDF test")
-
     result = parse_tasks._process_classification_update(
         job_id,
         "user-1",
@@ -859,10 +1107,12 @@ def test_classification_task_updates_json_pdf_and_review_count(monkeypatch):
     assert result["status"] == "completed"
     assert result["affected_count"] == 2
     assert job.requires_review_count == 1
+    saved_report = json.loads(storage.puts[0]["Body"].decode("utf-8"))
+    assert job.latest_net_position == extract_latest_net_position(saved_report)
     assert db.committed is True
     assert db.rolled_back is False
     assert len(db.executed_queries) == 1
-    assert [put["ContentType"] for put in storage.puts] == ["application/json", "application/pdf"]
+    assert [put["ContentType"] for put in storage.puts] == ["application/json"]
 
 
 def test_reference_transfer_rebuilds_unresolved_summary_after_apply():

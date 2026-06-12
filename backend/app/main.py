@@ -78,7 +78,7 @@ async def lifespan(app: FastAPI):
 # --- App --------------------------------------------------------------------
 
 app = FastAPI(
-    title="BStatAnalysis API",
+    title="VeryLedger API",
     description="Nigerian bank statement analysis API",
     version="1.0.0",
     docs_url="/docs" if not settings.is_production else None,

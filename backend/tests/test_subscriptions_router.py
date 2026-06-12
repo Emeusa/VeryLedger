@@ -402,6 +402,36 @@ async def test_payment_failed_expires_after_seven_days_and_downgrades_profile():
 
 
 @pytest.mark.asyncio
+async def test_payment_failed_expiry_keeps_permanent_test_account_practice(monkeypatch):
+    test_user_id = 'ef8889be-f7d2-41d1-8190-d9436d9cc121'
+    profile = UserProfile(user_id=test_user_id, plan='practice')
+    subscription = Subscription(
+        user_id=test_user_id,
+        plan=PlanName.PRACTICE,
+        status=SubscriptionStatus.PAST_DUE,
+        paystack_subscription_code='SUB_test',
+        payment_retry_count=2,
+        payment_failed_at=datetime.now(timezone.utc) - timedelta(days=8),
+    )
+    monkeypatch.setattr(
+        subscriptions.settings,
+        'practice_test_account_user_ids',
+        [test_user_id],
+    )
+    db = FakeDb([subscription, profile])
+
+    await subscriptions._handle_payment_failed(
+        {'subscription': {'subscription_code': 'SUB_test'}},
+        db,
+    )
+
+    assert subscription.status == SubscriptionStatus.EXPIRED
+    assert subscription.plan == PlanName.FREE
+    assert profile.plan == 'practice'
+    assert db.commits == 1
+
+
+@pytest.mark.asyncio
 async def test_payment_success_resets_failure_state_and_creates_usage_record():
     subscription = Subscription(
         user_id='user-1',

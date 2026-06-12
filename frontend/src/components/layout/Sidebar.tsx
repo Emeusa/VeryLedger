@@ -5,8 +5,8 @@ import { usePathname } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 import type { LucideIcon } from 'lucide-react'
 import {
-  LayoutDashboard, Upload, FileText,
-  Settings, CreditCard, LogOut, BarChart3, Users, ListChecks
+  LayoutDashboard, Upload,
+  Settings, CreditCard, LogOut, BarChart3, Users, ListChecks, Gauge
 } from 'lucide-react'
 import { cn } from '@/lib/utils/classNames'
 import { useAuth } from '@/lib/hooks/useAuth'
@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Features, useFeature } from '@/lib/context/FeatureFlagContext'
 import { reviewQueueApi } from '@/lib/api/statements'
 import { subscriptionsApi } from '@/lib/api/subscriptions'
+import { BrandLogo } from './BrandLogo'
 
 interface NavItem {
   href: string
@@ -29,6 +30,7 @@ const navItems: NavItem[] = [
   { href: '/upload', label: 'Upload Statement', icon: Upload },
   { href: '/reports', label: 'Reports', icon: BarChart3 },
   { href: '/pricing', label: 'Pricing', icon: CreditCard },
+  { href: '/settings/subscription', label: 'Plan & Limits', icon: Gauge },
   { href: '/settings', label: 'Settings', icon: Settings },
 ]
 
@@ -49,11 +51,14 @@ export function Sidebar() {
     enabled: !!user && clientAccountsEnabled,
   })
 
-  const initials = user?.email?.slice(0, 2).toUpperCase() || 'BS'
+  const initials = user?.email?.slice(0, 2).toUpperCase() || 'VL'
   const queueCount = queueData?.count ?? 0
   const uploadPct = subscription?.usage.upload_pct ?? 0
   const showUploadUsage = uploadPct >= 60
   const uploadLimitReached = uploadPct >= 100
+  const planLabel = subscription?.plan
+    ? `${subscription.plan.charAt(0).toUpperCase()}${subscription.plan.slice(1)} plan`
+    : 'Plan loading'
   const uploadLimitLabel =
     subscription && subscription.usage.uploads_limit > 0
       ? subscription.usage.uploads_limit.toLocaleString()
@@ -75,17 +80,16 @@ export function Sidebar() {
   return (
     <div className="flex flex-col h-full bg-white border-r border-slate-100">
       {/* Logo */}
-      <div className="flex items-center gap-3 px-6 py-5 border-b border-slate-100">
-        <div className="w-8 h-8 bg-brand-600 rounded-lg flex items-center justify-center">
-          <FileText className="w-4 h-4 text-white" />
-        </div>
-        <span className="font-bold text-slate-900 text-lg">BStatAnalysis</span>
+      <div className="flex items-center px-6 py-5 border-b border-slate-100">
+        <BrandLogo imageClassName="w-40" />
       </div>
 
       {/* Navigation */}
       <nav className="flex-1 px-4 py-6 space-y-1">
         {visibleNavItems.map(({ href, label, icon: Icon, badge }) => {
-          const isActive = pathname === href || pathname.startsWith(href + '/')
+          const isActive = href === '/settings'
+            ? pathname === href
+            : pathname === href || pathname.startsWith(href + '/')
           return (
             <Link
               key={href}
@@ -162,7 +166,7 @@ export function Sidebar() {
             <p className="text-sm font-medium text-slate-900 truncate">
               {user?.email}
             </p>
-            <p className="text-xs text-slate-500">Free plan</p>
+            <p className="text-xs text-slate-500">{planLabel}</p>
           </div>
         </div>
         <Button

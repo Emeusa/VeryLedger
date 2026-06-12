@@ -204,8 +204,8 @@ export function ReferenceTransferModal({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[calc(100vh-2rem)] overflow-hidden sm:max-w-4xl">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[calc(100dvh-1rem)] flex-col overflow-hidden sm:max-w-5xl xl:max-w-6xl">
+        <DialogHeader className="shrink-0 pr-8">
           <DialogTitle>
             {step === 'select-reference' ? 'Pre-classify from a previous statement?' : 'Review reference classifications'}
           </DialogTitle>
@@ -216,11 +216,11 @@ export function ReferenceTransferModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-0 overflow-y-auto pr-1">
+        <div className="min-h-0 flex-1 overflow-y-auto pr-1">
           {step === 'select-reference' && (
             <div className="space-y-3">
               {eligibleReferences.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-slate-200 p-6 text-center text-sm text-slate-600">
+                <div className="rounded-lg border border-dashed border-slate-300/70 bg-slate-50/60 p-6 text-center text-sm text-slate-600">
                   No previous completed statements are eligible for this account.
                 </div>
               ) : (
@@ -233,8 +233,8 @@ export function ReferenceTransferModal({
                       disabled={applying}
                       onClick={() => setSelectedReferenceId(reference.job_id)}
                       className={cn(
-                        'w-full rounded-lg border bg-white p-4 text-left transition hover:border-blue-300 hover:bg-blue-50/40',
-                        selected ? 'border-blue-500 bg-blue-50 ring-2 ring-blue-100' : 'border-slate-200'
+                        'w-full rounded-lg border bg-card p-4 text-left transition hover:border-brand-500 hover:bg-brand-50/50',
+                        selected ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-100' : 'border-slate-300/70'
                       )}
                     >
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -303,7 +303,7 @@ export function ReferenceTransferModal({
                     </div>
                   )}
 
-                  <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-200">
+                  <div className="overflow-hidden rounded-lg border border-slate-300/70">
                     <Table>
                       <TableHeader>
                         <TableRow>
@@ -369,10 +369,10 @@ export function ReferenceTransferModal({
                 </div>
               </div>
 
-              <div className="max-h-[28rem] space-y-3 overflow-y-auto pr-1">
+              <div className="space-y-3 pr-1">
                 {groupedTransactions.map(([counterparty, transactions]) => (
-                  <div key={counterparty} className="rounded-lg border border-slate-200">
-                    <div className="border-b bg-slate-50 px-3 py-2">
+                  <div key={counterparty} className="rounded-lg border border-slate-300/70">
+                    <div className="border-b bg-slate-100/70 px-3 py-2">
                       <p className="text-sm font-medium text-slate-900">{counterparty}</p>
                       <p className="text-xs text-slate-500">{transactions.length.toLocaleString()} matching transactions</p>
                     </div>
@@ -414,7 +414,7 @@ export function ReferenceTransferModal({
           )}
         </div>
 
-        <DialogFooter className="gap-2 sm:justify-between">
+        <DialogFooter className="shrink-0 gap-2 sm:justify-between">
           {step === 'select-reference' ? (
             <>
               <Button variant="outline" disabled={applying} onClick={handleClose}>

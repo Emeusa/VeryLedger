@@ -2,9 +2,10 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useMemo, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, Lightbulb } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { useMemo, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { AlertCircle, CheckCircle2, History, Lightbulb, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ReferenceTransferModal } from '@/components/report/ReferenceTransferModal'
 import { Button } from '@/components/ui/button'
@@ -47,111 +48,148 @@ function formatPeriod(start?: string | null, end?: string | null) {
   return `${formatDate(start)} to ${formatDate(end)}`
 }
 
+function Panel({
+  icon,
+  title,
+  description,
+  action,
+  tone = 'neutral',
+}: {
+  icon: ReactNode
+  title: string
+  description: string
+  action?: ReactNode
+  tone?: 'neutral' | 'success' | 'info' | 'warning'
+}) {
+  const styles = {
+    neutral: 'border-slate-300/70 bg-card text-slate-900',
+    success: 'border-green-200 bg-green-50 text-green-900',
+    info: 'border-blue-200 bg-blue-50 text-blue-950',
+    warning: 'border-amber-200 bg-amber-50 text-amber-950',
+  }[tone]
+
+  return (
+    <div className={`flex flex-col gap-4 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between ${styles}`}>
+      <div className="flex min-w-0 items-start gap-3">
+        <div className="mt-0.5 shrink-0">{icon}</div>
+        <div className="min-w-0">
+          <p className="font-medium">{title}</p>
+          <p className="mt-1 max-w-3xl text-sm leading-5 opacity-85">{description}</p>
+        </div>
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
+    </div>
+  )
+}
+
 export function ReferenceTransferBanner({ jobId }: ReferenceTransferBannerProps) {
   const router = useRouter()
   const queryClient = useQueryClient()
-  const dismissalKey = useMemo(() => `reference-transfer-dismissed:${jobId}`, [jobId])
-  const [eligibility, setEligibility] = useState<EligibleReferencesResult | null>(null)
-  const [dismissed, setDismissed] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [appliedSummary, setAppliedSummary] = useState<AppliedSummary | null>(null)
 
-  useEffect(() => {
-    let cancelled = false
+  const query = useQuery<EligibleReferencesResult>({
+    queryKey: ['reference-transfer', jobId],
+    queryFn: () => statementsApi.findEligibleReferences(jobId),
+    retry: false,
+    staleTime: 2 * 60 * 1000,
+  })
 
-    async function loadEligibility() {
-      try {
-        await Promise.resolve()
-        const isDismissed = window.sessionStorage.getItem(dismissalKey) === 'true'
-        const result = await statementsApi.findEligibleReferences(jobId)
-
-        if (!cancelled) {
-          setDismissed(isDismissed)
-          setEligibility(result)
-        }
-      } catch {
-        if (!cancelled) {
-          setEligibility(null)
-        }
-      }
-    }
-
-    loadEligibility()
-
-    return () => {
-      cancelled = true
-    }
-  }, [dismissalKey, jobId])
-
+  const eligibility = query.data
   const eligibleReferences = eligibility?.eligible_references ?? []
   const suggestedReference = eligibleReferences[0]
   const appliedReference = eligibility?.applied_reference as AppliedReference | undefined
   const alreadyApplied = Boolean(eligibility?.already_applied || appliedSummary)
 
-  const handleDismiss = () => {
-    window.sessionStorage.setItem(dismissalKey, 'true')
-    setDismissed(true)
-  }
+  const appliedLabel = useMemo(() => (
+    appliedSummary?.referenceLabel ?? formatPeriod(
+      appliedReference?.period_start,
+      appliedReference?.period_end
+    )
+  ), [appliedReference?.period_end, appliedReference?.period_start, appliedSummary?.referenceLabel])
 
   const handleApplied = (count: number, referenceLabel: string) => {
     setAppliedSummary({ count, referenceLabel })
     setModalOpen(false)
-    queryClient.invalidateQueries({ queryKey: ['report', jobId] })
-    queryClient.invalidateQueries({ queryKey: ['statement-job', jobId] })
     queryClient.invalidateQueries({ queryKey: ['reference-transfer', jobId] })
     queryClient.invalidateQueries({ queryKey: ['statements'] })
     router.refresh()
-    window.setTimeout(() => router.refresh(), 1500)
-    toast.success(`${count.toLocaleString()} transactions pre-classified. Review them in the transactions view.`)
+    toast.success(`${count.toLocaleString()} transactions pre-classified`)
+  }
+
+  if (query.isLoading) {
+    return (
+      <Panel
+        icon={<Loader2 className="h-5 w-5 animate-spin text-slate-500" />}
+        title="Checking statement-to-statement classification"
+        description="VeryLedger is checking whether this account has a previous completed statement that can help pre-classify this report."
+      />
+    )
+  }
+
+  if (query.isError) {
+    const message = query.error instanceof Error
+      ? query.error.message
+      : 'Could not check previous statements.'
+
+    return (
+      <Panel
+        tone="warning"
+        icon={<AlertCircle className="h-5 w-5 text-amber-700" />}
+        title="Statement-to-statement check unavailable"
+        description={message}
+        action={
+          <Button size="sm" variant="outline" onClick={() => query.refetch()}>
+            Retry
+          </Button>
+        }
+      />
+    )
   }
 
   if (alreadyApplied) {
     const count = appliedSummary?.count ?? appliedReference?.pre_classified_count ?? 0
-    const label = appliedSummary?.referenceLabel ?? formatPeriod(
-      appliedReference?.period_start,
-      appliedReference?.period_end
-    )
 
     return (
-      <Link
-        href={`/reports/${jobId}/transactions?pre_classified_from_reference=true`}
-        className="flex items-start gap-3 rounded-lg border border-green-200 bg-green-50 p-4 text-green-900 transition hover:border-green-300 hover:bg-green-100/70"
-      >
-        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-green-700" />
-        <span>
-          <span className="block font-medium">Pre-classified from {label} statement</span>
-          <span className="mt-1 block text-sm text-green-800">
-            {count.toLocaleString()} transactions were pre-filled
-          </span>
-        </span>
+      <Link href={`/reports/${jobId}/transactions?pre_classified_from_reference=true`}>
+        <Panel
+          tone="success"
+          icon={<CheckCircle2 className="h-5 w-5 text-green-700" />}
+          title={`Pre-classified from ${appliedLabel} statement`}
+          description={`${count.toLocaleString()} transactions were pre-filled from a previous completed report.`}
+        />
       </Link>
     )
   }
 
-  if (!eligibility?.has_eligible || dismissed || !suggestedReference) return null
+  if (!eligibility?.has_eligible || !suggestedReference) {
+    return (
+      <Panel
+        icon={<History className="h-5 w-5 text-slate-500" />}
+        title="Statement-to-statement classification"
+        description="No previous completed statement for this same account is available yet. Upload another period for this account to use reference classification later."
+        action={
+          <Link href="/upload">
+            <Button size="sm" variant="outline">Upload statement</Button>
+          </Link>
+        }
+      />
+    )
+  }
 
   return (
     <>
-      <div className="flex flex-col gap-4 rounded-lg border border-blue-200 bg-blue-50 p-4 text-blue-950 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-3">
-          <Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" />
-          <div>
-            <p className="font-medium">You have previous statements for this account</p>
-            <p className="mt-1 text-sm text-blue-800">
-              Pre-classify this statement using your{' '}
-              {formatPeriod(suggestedReference.period_start, suggestedReference.period_end)} classifications.
-            </p>
-          </div>
-        </div>
-        <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+      <Panel
+        tone="info"
+        icon={<Lightbulb className="h-5 w-5 text-blue-700" />}
+        title="Previous statement available for this account"
+        description={`Use your ${formatPeriod(suggestedReference.period_start, suggestedReference.period_end)} classifications to pre-fill matching transactions in this report.`}
+        action={
           <Button size="sm" onClick={() => setModalOpen(true)}>
-            See how many will be classified
+            Review matches
           </Button>
-          <Button size="sm" variant="outline" onClick={handleDismiss}>
-            Dismiss
-          </Button>
-        </div>
-      </div>
+        }
+      />
 
       <ReferenceTransferModal
         open={modalOpen}

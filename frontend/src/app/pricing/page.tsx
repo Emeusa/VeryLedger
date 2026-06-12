@@ -27,6 +27,7 @@ import {
   type PlanDisplay,
   type PlanName,
 } from '@/lib/api/subscriptions'
+import { BrandLogo } from '@/components/layout/BrandLogo'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { cn } from '@/lib/utils'
 
@@ -420,9 +421,7 @@ export default function PricingPage() {
       <section className='border-b border-slate-200 bg-white'>
         <div className='mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8'>
           <div className='mb-10 flex items-center justify-between gap-4'>
-            <Link href='/' className='text-sm font-semibold text-slate-900'>
-              BStatAnalysis
-            </Link>
+            <BrandLogo imageClassName='w-36' />
             <Link
               href={user ? '/dashboard' : '/login'}
               className='text-sm font-medium text-slate-500 transition-colors hover:text-slate-900'

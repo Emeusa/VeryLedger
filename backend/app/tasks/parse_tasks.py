@@ -22,7 +22,7 @@ from app.config import settings
 logger = get_task_logger(__name__)
 
 celery_app = Celery(
-    "bstat_tasks",
+    "veryledger_tasks",
     broker=settings.celery_broker_url,
     backend=settings.celery_result_backend,
 )
@@ -152,6 +152,10 @@ def parse_statement_task(
             ContentType="application/json",
             ServerSideEncryption="AES256",
         )
+        from app.services.report_cache_service import sync_cache_report
+        from app.services.report_metrics_service import extract_latest_net_position
+
+        sync_cache_report(job_id, result)
 
         # Generate and upload PDF
         output_dir = Path(__file__).resolve().parents[2] / "output" / "reports"
@@ -193,77 +197,26 @@ def parse_statement_task(
         job.classification_rate = result["summary"]["classification_rate"]
         job.reconciliation_status = result["reconciliation"]["overall_status"]
         job.requires_review_count = result["summary"].get("requires_review", 0)
+        job.latest_net_position = extract_latest_net_position(result)
         job.storage_key = None  # Original file is gone
         job.json_report_key = json_key
         job.pdf_report_key = pdf_key
-        db.commit()
 
         # Step 7b - Populate review queue
-        from app.models.statement import ClientAccount, UnresolvedTransaction
+        from app.services.queue_sync_service import populate_from_report_sync
 
-        client_account_id = job.client_account_id
-        client_name = None
-        client_colour = "#64748b"
-
-        if client_account_id:
-            client_account = (
-                db.query(ClientAccount)
-                .filter(ClientAccount.id == client_account_id)
-                .first()
-            )
-            if client_account:
-                client_name = client_account.name
-                client_colour = client_account.colour
-
-        db.query(UnresolvedTransaction).filter(
-            UnresolvedTransaction.job_id == job_id
-        ).delete()
-
-        unresolved_txns = [
-            txn
-            for txn in result.get("transactions", [])
-            if txn.get("requires_user_review")
-        ]
-
-        large_amount_threshold = 50_000.0
-        queue_records = []
-        for txn in unresolved_txns:
-            debit = float(txn.get("debit", 0) or 0)
-            credit = float(txn.get("credit", 0) or 0)
-            amount = max(debit, credit)
-
-            queue_records.append(
-                UnresolvedTransaction(
-                    user_id=user_id,
-                    job_id=job_id,
-                    client_account_id=client_account_id,
-                    client_account_name=client_name,
-                    client_account_colour=client_colour,
-                    transaction_id=txn.get("transaction_id", ""),
-                    trans_date=(txn.get("trans_date") or "")[:10],
-                    description_raw=(txn.get("description_raw") or "")[:500],
-                    counterparty_name=txn.get("counterparty_name"),
-                    counterparty_bank=txn.get("counterparty_bank"),
-                    direction=txn.get("direction", "unknown"),
-                    debit=debit,
-                    credit=credit,
-                    amount=amount,
-                    transaction_type=txn.get("transaction_type"),
-                    current_category=txn.get("accounting_category"),
-                    classification_note=txn.get("classification_note"),
-                    confidence=txn.get("confidence", "medium"),
-                    is_large_amount=amount >= large_amount_threshold,
-                    is_resolved=False,
-                )
-            )
-
-        if queue_records:
-            db.add_all(queue_records)
+        queue_count = populate_from_report_sync(
+            user_id=user_id,
+            job_id=job_id,
+            transactions=result.get("transactions", []),
+            client_account_id=job.client_account_id,
+            db_session=db,
+        )
         db.commit()
 
         logger.info(
             f"Review queue populated for job {job_id}: "
-            f"{len(queue_records)} unresolved transactions"
+            f"{queue_count} unresolved transactions"
         )
 
         # Step 8 - Notify user
@@ -337,7 +290,9 @@ def _process_classification_update(
     storage_client=None,
 ):
     from app.models.statement import JobStatus, StatementJob
-    from app.routers import statements as statement_router
+    from app.services.report_cache_service import sync_cache_report, sync_decode_report
+    from app.services.report_metrics_service import extract_latest_net_position
+    from manual_classification_engine import apply_manual_classification
 
     owns_db_session = db_session is None
     if db_session is None:
@@ -384,9 +339,9 @@ def _process_classification_update(
             Bucket=settings.storage_bucket_name,
             Key=job.json_report_key,
         )
-        report = json.loads(response["Body"].read().decode("utf-8"))
+        report = sync_decode_report(response["Body"].read())
 
-        result = statement_router._classify_report_transactions(
+        result = apply_manual_classification(
             report,
             transaction_id,
             accounting_category,
@@ -402,20 +357,10 @@ def _process_classification_update(
             ContentType="application/json",
             ServerSideEncryption="AES256",
         )
-
-        if not job.pdf_report_key:
-            job.pdf_report_key = f"reports/{user_id}/{job_id}/report.pdf"
-
-        pdf_bytes = statement_router._render_full_report_pdf_bytes(report)
-        storage_client.put_object(
-            Bucket=settings.storage_bucket_name,
-            Key=job.pdf_report_key,
-            Body=pdf_bytes,
-            ContentType="application/pdf",
-            ServerSideEncryption="AES256",
-        )
+        sync_cache_report(job_id, report)
 
         job.requires_review_count = int(result["unresolved_count"] or 0)
+        job.latest_net_position = extract_latest_net_position(report)
         from app.services.queue_sync_service import mark_resolved_sync
 
         resolution_method = "manual" if scope == "single" else "bulk"
@@ -423,6 +368,8 @@ def _process_classification_update(
             result.get("affected_transaction_ids", []),
             resolution_method,
             db_session,
+            user_id=user_id,
+            job_id=job_id,
         )
         db_session.commit()
         logger.info(

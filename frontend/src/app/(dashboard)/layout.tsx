@@ -3,7 +3,7 @@ import { MobileNav } from '@/components/layout/MobileNav'
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex h-screen bg-slate-50">
+    <div className="flex h-screen bg-background">
       {/* Desktop sidebar */}
       <aside className="hidden md:flex md:w-60 md:flex-col">
         <Sidebar />
@@ -15,7 +15,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <MobileNav />
 
         {/* Page content */}
-        <main className="flex-1 overflow-y-auto p-6 md:p-8">
+        <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-5 lg:px-7 xl:px-8">
           {children}
         </main>
       </div>

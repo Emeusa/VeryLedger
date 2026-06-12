@@ -152,7 +152,7 @@ def test_camt_exports_are_parseable_xml():
 def test_bai2_contains_header_transaction_and_trailer_records():
     output = generate_bai2(sample_report()).decode('ascii')
 
-    assert output.startswith('01,BSTATANALYSIS,TESTCLIENT,')
+    assert output.startswith('01,VERYLEDGER,TESTCLIENT,')
     assert '\r\n16,699,7500000,S,260202,,REF-CREDIT,Customer sale/' in output
     assert '\r\n16,399,2500000,S,260203,,REF-DEBIT,Supplier payment/' in output
     assert '\r\n99,12500000,1,5/\r\n' in output

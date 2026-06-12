@@ -9,7 +9,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.dependencies import get_current_user_with_plan, get_db
+from app.dependencies import (
+    get_current_user_with_plan,
+    get_db,
+    is_permanent_practice_test_account,
+)
 from app.models.statement import (
     PlanName,
     Subscription,
@@ -122,6 +126,7 @@ async def get_my_subscription(
             "client_accounts": limits.client_accounts,
             "branded_reports": limits.branded_reports,
             "review_queue": limits.review_queue,
+            "classification_edit": limits.classification_edit,
         },
         "review_queue_count": review_queue_count,
         "extra_clients_purchased": profile.extra_clients_purchased or 0,
@@ -433,7 +438,10 @@ async def _handle_payment_failed(data: dict, db: AsyncSession):
         )
         profile = profile_result.scalar_one_or_none()
         if profile:
-            profile.plan = PlanName.FREE.value
+            if is_permanent_practice_test_account(user_id=profile.user_id):
+                profile.plan = PlanName.PRACTICE.value
+            else:
+                profile.plan = PlanName.FREE.value
         logger.warning(
             "subscription_expired_payment_failure",
             user_id=subscription.user_id,

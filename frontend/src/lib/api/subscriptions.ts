@@ -19,6 +19,7 @@ export interface PlanDisplay {
     client_accounts: boolean
     branded_reports: boolean
     review_queue: boolean
+    classification_edit: boolean
     csv_export: boolean
     excel_export: boolean
   }
@@ -50,6 +51,7 @@ export interface CurrentSubscription {
     client_accounts: boolean
     branded_reports: boolean
     review_queue: boolean
+    classification_edit: boolean
   }
   review_queue_count: number
   extra_clients_purchased: number

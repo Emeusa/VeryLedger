@@ -54,8 +54,8 @@ function reportTitle(job: StatementJob) {
 
 export function RecentStatements({ jobs }: { jobs: StatementJob[] }) {
   return (
-    <Card className="rounded-lg border border-slate-200 bg-white">
-      <CardHeader className="border-b border-slate-200">
+    <Card className="border-slate-300/70 bg-card">
+      <CardHeader className="border-b border-slate-300/70 bg-slate-100/60">
         <CardTitle>Recent reports</CardTitle>
       </CardHeader>
       <CardContent className="p-0">

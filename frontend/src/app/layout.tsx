@@ -6,12 +6,20 @@ import { cn } from '@/lib/utils'
 
 export const metadata: Metadata = {
   title: {
-    default: 'BStatAnalysis - Nigerian Bank Statement Analysis',
-    template: '%s | BStatAnalysis',
+    default: 'VeryLedger - Nigerian Bank Statement Analysis',
+    template: '%s | VeryLedger',
   },
   description:
     'Upload your bank statement and get instant financial insights. Works with OPay, PalmPay, Access Bank, GTBank and more.',
   keywords: ['bank statement', 'Nigeria', 'financial analysis', 'OPay', 'PalmPay'],
+  icons: {
+    icon: [
+      { url: '/favicon.ico?v=veryledger-2', sizes: 'any' },
+      { url: '/favicon.png?v=veryledger-2', type: 'image/png' },
+    ],
+    shortcut: '/favicon.ico?v=veryledger-2',
+    apple: '/favicon.png?v=veryledger-2',
+  },
 }
 
 export default function RootLayout({

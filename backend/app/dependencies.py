@@ -13,6 +13,33 @@ from app.config import settings
 
 logger = structlog.get_logger()
 
+
+def _normalize_identifier(value: str | None) -> str:
+    return (value or "").strip().lower()
+
+
+def is_permanent_practice_test_account(
+    email: str | None = None,
+    user_id: str | None = None,
+) -> bool:
+    """Returns True for local/deployment test accounts that always get Practice."""
+    normalized_email = _normalize_identifier(email)
+    normalized_user_id = _normalize_identifier(user_id)
+
+    practice_emails = {
+        _normalize_identifier(test_email)
+        for test_email in settings.practice_test_account_emails
+    }
+    practice_user_ids = {
+        _normalize_identifier(test_user_id)
+        for test_user_id in settings.practice_test_account_user_ids
+    }
+
+    return (
+        (normalized_email and normalized_email in practice_emails)
+        or (normalized_user_id and normalized_user_id in practice_user_ids)
+    )
+
 # --- Database ---------------------------------------------------------------
 
 engine = create_async_engine(
@@ -166,6 +193,14 @@ async def get_current_user_with_plan(
         profile = UserProfile(user_id=current_user["sub"])
         db.add(profile)
         await db.flush()
+
+    if is_permanent_practice_test_account(
+        email=current_user.get("email"),
+        user_id=current_user.get("sub"),
+    ):
+        if profile.plan != "practice":
+            profile.plan = "practice"
+            await db.flush()
 
     current_user["profile"] = profile
     return current_user

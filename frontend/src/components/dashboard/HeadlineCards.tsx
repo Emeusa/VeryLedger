@@ -10,7 +10,13 @@ export interface HeadlineMetrics {
   uploadedThisMonth: number
 }
 
-export function HeadlineCards({ metrics }: { metrics: HeadlineMetrics }) {
+export function HeadlineCards({
+  metrics,
+  compact = false,
+}: {
+  metrics: HeadlineMetrics
+  compact?: boolean
+}) {
   const netPositive = metrics.latestNetPosition >= 0
   const cards = [
     {
@@ -40,16 +46,34 @@ export function HeadlineCards({ metrics }: { metrics: HeadlineMetrics }) {
   ]
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+    <div className={cn(
+      'grid min-w-0 gap-3',
+      compact ? 'sm:grid-cols-2 2xl:grid-cols-4' : 'sm:grid-cols-2 xl:grid-cols-4 md:gap-4'
+    )}>
       {cards.map(({ label, value, icon: Icon, className }) => (
-        <Card key={label} className="rounded-lg border border-slate-200 bg-white">
-          <CardContent className="flex items-center gap-4 p-5">
-            <div className={cn('flex h-11 w-11 items-center justify-center rounded-lg', className)}>
-              <Icon className="h-5 w-5" />
+        <Card key={label} className="min-w-0 border-slate-300/70 bg-card">
+          <CardContent className={cn(
+            'min-w-0 p-4',
+            compact
+              ? 'flex min-h-32 flex-col items-start justify-between gap-3 sm:min-h-36 2xl:min-h-32'
+              : 'flex min-h-28 items-center gap-4 sm:p-5'
+          )}>
+            <div className={cn('flex shrink-0 items-center justify-center rounded-lg', compact ? 'h-9 w-9' : 'h-11 w-11', className)}>
+              <Icon className={compact ? 'h-4 w-4' : 'h-5 w-5'} />
             </div>
-            <div className="min-w-0">
-              <p className="truncate text-sm text-slate-500">{label}</p>
-              <p className="mt-1 text-2xl font-semibold text-slate-900">{value}</p>
+            <div className="min-w-0 flex-1">
+              <p className={cn(
+                'break-words leading-snug text-slate-600 [overflow-wrap:anywhere]',
+                compact ? 'text-xs sm:text-sm' : 'truncate text-sm'
+              )}>
+                {label}
+              </p>
+              <p className={cn(
+                'mt-1 max-w-full break-words font-semibold leading-tight text-slate-900 [overflow-wrap:anywhere]',
+                compact ? 'text-xl sm:text-2xl 2xl:text-xl' : 'text-2xl'
+              )}>
+                {value}
+              </p>
             </div>
           </CardContent>
         </Card>

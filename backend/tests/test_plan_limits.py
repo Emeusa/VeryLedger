@@ -66,16 +66,19 @@ def test_plan_limits_core_values_and_feature_flags():
     assert PLAN_LIMITS.keys() == {PlanName.FREE, PlanName.BUSINESS, PlanName.PRACTICE}
     assert free.uploads_per_month == 2
     assert free.reference_transfer is False
+    assert free.classification_edit is False
     assert free.export_formats == ('pdf',)
     assert business.price_kobo == 800000
     assert business.category_reports is True
     assert business.reference_transfer is False
+    assert business.classification_edit is True
     assert business.export_formats == ('pdf', 'xlsx', 'csv3', 'csv4')
     assert practice.price_kobo == 2000000
     assert practice.reference_transfer is True
     assert practice.client_accounts is True
     assert practice.branded_reports is True
     assert practice.review_queue is True
+    assert practice.classification_edit is True
     assert practice.extra_client_price_kobo == 200000
     assert practice.export_formats == ALL_EXPORT_FORMATS
 

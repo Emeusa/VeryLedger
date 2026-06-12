@@ -94,8 +94,8 @@ export interface ReportClassificationRequest {
 
 export interface ReportClassificationResponse {
   message: string
-  status: 'queued' | 'completed'
-  task_id?: string
+  status: 'completed'
+  operation_type?: 'classify' | 'edit'
   affected_transaction_ids: string[]
   affected_count: number
   unresolved_count: number | null

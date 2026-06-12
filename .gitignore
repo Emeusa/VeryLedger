@@ -1,6 +1,7 @@
 # Environment files
 .git/
 .git-alt/
+.git-incomplete-backup-*/
 .env
 .env.*
 !.env.example

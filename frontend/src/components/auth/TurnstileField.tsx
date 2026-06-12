@@ -22,8 +22,8 @@ declare global {
       ) => string
       reset: (widgetId?: string) => void
     }
-    __bstatTurnstileToken?: (token: string) => void
-    __bstatTurnstileExpired?: () => void
+    __veryledgerTurnstileToken?: (token: string) => void
+    __veryledgerTurnstileExpired?: () => void
   }
 }
 
@@ -31,16 +31,16 @@ export function TurnstileField({ token, onToken }: Props) {
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
 
   useEffect(() => {
-    window.__bstatTurnstileToken = (nextToken: string) => {
-      window.dispatchEvent(new CustomEvent('bstat-turnstile', { detail: nextToken }))
+    window.__veryledgerTurnstileToken = (nextToken: string) => {
+      window.dispatchEvent(new CustomEvent('veryledger-turnstile', { detail: nextToken }))
     }
-    window.__bstatTurnstileExpired = () => {
-      window.dispatchEvent(new CustomEvent('bstat-turnstile', { detail: '' }))
+    window.__veryledgerTurnstileExpired = () => {
+      window.dispatchEvent(new CustomEvent('veryledger-turnstile', { detail: '' }))
     }
 
     return () => {
-      delete window.__bstatTurnstileToken
-      delete window.__bstatTurnstileExpired
+      delete window.__veryledgerTurnstileToken
+      delete window.__veryledgerTurnstileExpired
     }
   }, [])
 
@@ -58,8 +58,8 @@ export function TurnstileField({ token, onToken }: Props) {
       <div
         className="cf-turnstile"
         data-sitekey={siteKey}
-        data-callback="__bstatTurnstileToken"
-        data-expired-callback="__bstatTurnstileExpired"
+        data-callback="__veryledgerTurnstileToken"
+        data-expired-callback="__veryledgerTurnstileExpired"
       />
       <TurnstileListener onToken={onToken} />
     </>
@@ -73,8 +73,8 @@ function TurnstileListener({ onToken }: { onToken: (token: string) => void }) {
       onToken(custom.detail || '')
     }
 
-    window.addEventListener('bstat-turnstile', handleTurnstile)
-    return () => window.removeEventListener('bstat-turnstile', handleTurnstile)
+    window.addEventListener('veryledger-turnstile', handleTurnstile)
+    return () => window.removeEventListener('veryledger-turnstile', handleTurnstile)
   }, [onToken])
 
   return null

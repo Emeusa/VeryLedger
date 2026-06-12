@@ -143,7 +143,7 @@ export function ExportButton({ jobId, className }: ExportButtonProps) {
       </Button>
 
       {isOpen && (
-        <div className="absolute right-0 top-full z-50 mt-1 w-80 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
+        <div className="absolute right-0 top-full z-50 mt-1 max-h-[calc(100dvh-5rem)] w-[min(calc(100vw-1rem),22rem)] overflow-y-auto rounded-lg border border-slate-300/70 bg-popover shadow-lg">
           {isLoading ? (
             <div className="flex items-center justify-center py-8">
               <Loader2 className="h-5 w-5 animate-spin text-slate-400" />

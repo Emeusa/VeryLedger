@@ -6,7 +6,6 @@ import { CheckCircle2, TriangleAlert } from 'lucide-react'
 import type { CashFlowStatement } from '@/lib/types/report'
 import { ClassifyModal } from '@/components/transactions/ClassifyModal'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatNaira } from '@/lib/utils/currency'
 import type { Transaction } from '@/lib/types/statement'
@@ -150,12 +149,12 @@ export function UnresolvedList({
   }
 
   return (
-    <Card className="rounded-lg border border-orange-200 bg-white">
-      <CardHeader>
-        <CardTitle>Unresolved transactions</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="flex items-start gap-3 rounded-lg bg-orange-50 p-4 text-orange-800">
+    <section className="overflow-hidden rounded-lg border border-orange-200/80 bg-card">
+      <div className="border-b border-orange-200/80 bg-orange-50/80 px-4 py-3">
+        <h2 className="text-base font-semibold text-slate-950">Unresolved transactions</h2>
+      </div>
+      <div className="space-y-4 p-4">
+        <div className="flex items-start gap-3 rounded-lg bg-orange-50/80 p-4 text-orange-800">
           <TriangleAlert className="mt-0.5 h-5 w-5" />
           <div>
             <p className="font-medium">{reviewCount.toLocaleString()} transactions need review</p>
@@ -165,7 +164,8 @@ export function UnresolvedList({
           </div>
         </div>
 
-        <Table>
+        <div className="overflow-hidden rounded-lg border border-slate-300/70 bg-card">
+          <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Date</TableHead>
@@ -184,10 +184,10 @@ export function UnresolvedList({
               return (
                 <TableRow key={key}>
                   <TableCell className="text-slate-600">{transaction.date}</TableCell>
-                  <TableCell className="max-w-72 whitespace-normal font-medium text-slate-900">
+                  <TableCell className="min-w-0 max-w-72 whitespace-normal break-words font-medium text-slate-900 [overflow-wrap:anywhere]">
                     {transaction.description}
                   </TableCell>
-                  <TableCell className="max-w-44 whitespace-normal text-slate-600">
+                  <TableCell className="min-w-0 max-w-44 whitespace-normal break-words text-slate-600 [overflow-wrap:anywhere]">
                     {transaction.counterparty_name || transaction.counterparty_account || '-'}
                   </TableCell>
                   <TableCell className="text-right text-green-700">
@@ -196,7 +196,7 @@ export function UnresolvedList({
                   <TableCell className="text-right text-red-700">
                     {transaction.debit ? formatNaira(transaction.debit) : '-'}
                   </TableCell>
-                  <TableCell className="max-w-56 whitespace-normal text-slate-600">{transaction.note}</TableCell>
+                  <TableCell className="min-w-0 max-w-56 whitespace-normal break-words text-slate-600 [overflow-wrap:anywhere]">{transaction.note}</TableCell>
                   <TableCell className="text-right">
                     {isClassified ? (
                       <span className="inline-flex items-center gap-1 text-sm font-medium text-green-700">
@@ -218,7 +218,8 @@ export function UnresolvedList({
               )
             })}
           </TableBody>
-        </Table>
+          </Table>
+        </div>
 
         {selected && (
           <ClassifyModal
@@ -234,7 +235,7 @@ export function UnresolvedList({
             onSuccess={markClassified}
           />
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   )
 }

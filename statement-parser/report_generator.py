@@ -11,7 +11,7 @@ from typing import Dict, List, Optional
 
 os.environ.setdefault(
     'MPLCONFIGDIR',
-    os.path.join(os.environ.get('TEMP', os.getcwd()), 'bstat-matplotlib'),
+    os.path.join(os.environ.get('TEMP', os.getcwd()), 'veryledger-matplotlib'),
 )
 
 try:
@@ -281,7 +281,7 @@ def _make_page_template(firm_name: str = '', account_name: str = '', period: str
         canv.drawCentredString(w / 2, 3.5 * mm, f'Page {doc.page}')
 
         # Left footer: firm name or product name
-        left_footer = firm_name if firm_name else 'BStatAnalysis'
+        left_footer = firm_name if firm_name else 'VeryLedger'
         canv.drawString(MARGIN_L, 3.5 * mm, left_footer)
 
         # Right footer: disclaimer
@@ -1450,7 +1450,7 @@ def build_pdf_report(
         leftMargin=MARGIN_L,
         rightMargin=MARGIN_R,
         title=f'Financial Report - {account_name}',
-        author=firm_name or 'BStatAnalysis',
+        author=firm_name or 'VeryLedger',
         subject=f'Cash Basis Statement {period_label}',
     )
 
@@ -1637,7 +1637,7 @@ def build_pdf_report(
         'financial statement, audit, tax advice, or compliance report. Classification accuracy '
         'depends on the quality of transaction narrations. Unresolved transactions must be '
         'reviewed and classified before this report is relied upon for any financial, legal, '
-        'or tax purpose. Prepared by BStatAnalysis - an automated analysis tool.'
+        'or tax purpose. Prepared by VeryLedger - an automated analysis tool.'
     )
     disc_table = Table([[Paragraph(disclaimer_text, S_DISCLAIMER)]], colWidths=[CONTENT_W])
     disc_table.setStyle(TableStyle([

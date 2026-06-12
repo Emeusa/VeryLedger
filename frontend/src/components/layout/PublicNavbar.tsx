@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { FileText, LayoutDashboard, Menu, X } from 'lucide-react'
+import { LayoutDashboard, Menu, X } from 'lucide-react'
 import { useAuth } from '@/lib/hooks/useAuth'
 import { cn } from '@/lib/utils/classNames'
+import { BrandLogo } from './BrandLogo'
 
 const NAV_LINKS = [
   { label: 'Features', href: '#features' },
@@ -60,14 +61,11 @@ export function PublicNavbar() {
     >
       <div className="section">
         <div className="flex h-16 items-center justify-between">
-          <Link href="/" className="flex flex-shrink-0 items-center gap-2.5" onClick={closeMobileMenu}>
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-600">
-              <FileText className="h-4 w-4 text-white" />
-            </div>
-            <span className="text-[15px] font-bold tracking-tight text-slate-900">
-              BStatAnalysis
-            </span>
-          </Link>
+          <BrandLogo
+            className="flex-shrink-0"
+            imageClassName="w-36 sm:w-40"
+            priority
+          />
 
           <nav className="hidden items-center gap-1 md:flex">
             {NAV_LINKS.map((link) => (

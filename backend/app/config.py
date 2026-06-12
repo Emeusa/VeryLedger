@@ -6,14 +6,24 @@ import secrets
 
 class CommaSeparatedListEnvSource(EnvSettingsSource):
     def prepare_field_value(self, field_name: str, field: Any, value: Any, value_is_complex: bool) -> Any:
-        if field_name in {'allowed_origins', 'allowed_file_types'} and isinstance(value, str):
+        if field_name in {
+            'allowed_origins',
+            'allowed_file_types',
+            'practice_test_account_emails',
+            'practice_test_account_user_ids',
+        } and isinstance(value, str):
             return value
         return super().prepare_field_value(field_name, field, value, value_is_complex)
 
 
 class CommaSeparatedListDotEnvSource(DotEnvSettingsSource):
     def prepare_field_value(self, field_name: str, field: Any, value: Any, value_is_complex: bool) -> Any:
-        if field_name in {'allowed_origins', 'allowed_file_types'} and isinstance(value, str):
+        if field_name in {
+            'allowed_origins',
+            'allowed_file_types',
+            'practice_test_account_emails',
+            'practice_test_account_user_ids',
+        } and isinstance(value, str):
             return value
         return super().prepare_field_value(field_name, field, value, value_is_complex)
 
@@ -42,12 +52,16 @@ class Settings(BaseSettings):
         )
 
     # Application
-    app_name: str = 'BStatAnalysis'
+    app_name: str = 'VeryLedger'
     app_env: str = 'development'
     debug: bool = False
     secret_key: str = secrets.token_urlsafe(32)
     allowed_origins: List[str] = ['http://localhost:3000']
     api_v1_prefix: str = '/api/v1'
+    practice_test_account_emails: List[str] = ['emediongpet42@gmail.com']
+    practice_test_account_user_ids: List[str] = [
+        'ef8889be-f7d2-41d1-8190-d9436d9cc121'
+    ]
 
     # Database
     database_url: str
@@ -102,7 +116,7 @@ class Settings(BaseSettings):
 
     # Email
     resend_api_key: Optional[str] = None
-    from_email: str = 'noreply@bstatanalysis.com'
+    from_email: str = 'noreply@veryledger.com'
 
     @field_validator('allowed_origins', mode='before')
     @classmethod
@@ -116,6 +130,28 @@ class Settings(BaseSettings):
     def parse_file_types(cls, v):
         if isinstance(v, str):
             return [ft.strip() for ft in v.split(',')]
+        return v
+
+    @field_validator('practice_test_account_emails', mode='before')
+    @classmethod
+    def parse_practice_test_account_emails(cls, v):
+        if isinstance(v, str):
+            return [
+                email.strip().lower()
+                for email in v.split(',')
+                if email.strip()
+            ]
+        return v
+
+    @field_validator('practice_test_account_user_ids', mode='before')
+    @classmethod
+    def parse_practice_test_account_user_ids(cls, v):
+        if isinstance(v, str):
+            return [
+                user_id.strip().lower()
+                for user_id in v.split(',')
+                if user_id.strip()
+            ]
         return v
 
     @property

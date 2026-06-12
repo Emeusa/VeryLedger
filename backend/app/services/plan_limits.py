@@ -148,6 +148,7 @@ class PlanLimits:
     client_accounts: bool
     branded_reports: bool
     review_queue: bool
+    classification_edit: bool
     csv_export: bool
     excel_export: bool
 
@@ -180,6 +181,7 @@ PLAN_LIMITS: Dict[PlanName, PlanLimits] = {
         client_accounts=False,
         branded_reports=False,
         review_queue=False,
+        classification_edit=False,
         csv_export=False,
         excel_export=False,
         support_tier='none',
@@ -202,6 +204,7 @@ PLAN_LIMITS: Dict[PlanName, PlanLimits] = {
         client_accounts=False,
         branded_reports=False,
         review_queue=False,
+        classification_edit=True,
         csv_export=True,
         excel_export=True,
         support_tier='basic',
@@ -224,6 +227,7 @@ PLAN_LIMITS: Dict[PlanName, PlanLimits] = {
         client_accounts=True,
         branded_reports=True,
         review_queue=True,
+        classification_edit=True,
         csv_export=True,
         excel_export=True,
         support_tier='priority',
@@ -465,6 +469,7 @@ def get_all_plans_display() -> list:
                 'client_accounts': limits.client_accounts,
                 'branded_reports': limits.branded_reports,
                 'review_queue': limits.review_queue,
+                'classification_edit': limits.classification_edit,
                 'csv_export': limits.csv_export,
                 'excel_export': limits.excel_export,
             },

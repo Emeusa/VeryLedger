@@ -27,22 +27,7 @@ async function fetchJson<T>(url: string, token?: string): Promise<T> {
 
 async function fetchDashboardJobs(apiUrl: string, token: string) {
   const data = await fetchJson<JobsResponse>(`${apiUrl}/statements/jobs?limit=20&offset=0`, token)
-  const jobs = data.jobs ?? []
-
-  const detailedJobs = await Promise.all(
-    jobs.map(async (job) => {
-      if (job.status !== 'completed') return job
-
-      try {
-        const detail = await fetchJson<StatementJob>(`${apiUrl}/statements/jobs/${job.job_id}`, token)
-        return { ...job, ...detail }
-      } catch {
-        return job
-      }
-    })
-  )
-
-  return detailedJobs
+  return data.jobs ?? []
 }
 
 async function fetchDashboardSummary(apiUrl: string, token: string) {
@@ -67,21 +52,29 @@ export default async function DashboardPage() {
     pendingReview: 0,
     uploadedThisMonth: 0,
   }
-  let loadError = false
+  let jobsError = false
+  let metricsError = false
 
   if (apiUrl) {
-    try {
-      const [loadedJobs, loadedMetrics] = await Promise.all([
-        fetchDashboardJobs(apiUrl, session.access_token),
-        fetchDashboardSummary(apiUrl, session.access_token),
-      ])
-      jobs = loadedJobs
-      metrics = loadedMetrics
-    } catch {
-      loadError = true
+    const [jobsResult, metricsResult] = await Promise.allSettled([
+      fetchDashboardJobs(apiUrl, session.access_token),
+      fetchDashboardSummary(apiUrl, session.access_token),
+    ])
+
+    if (jobsResult.status === 'fulfilled') {
+      jobs = jobsResult.value
+    } else {
+      jobsError = true
+    }
+
+    if (metricsResult.status === 'fulfilled') {
+      metrics = metricsResult.value
+    } else {
+      metricsError = true
     }
   } else {
-    loadError = true
+    jobsError = true
+    metricsError = true
   }
 
   return (
@@ -99,9 +92,13 @@ export default async function DashboardPage() {
         </Link>
       </div>
 
-      {loadError && (
+      {(jobsError || metricsError) && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          Dashboard data could not be loaded right now. You can still upload a new statement.
+          {metricsError && jobsError
+            ? 'Dashboard data could not be loaded right now. You can still upload a new statement.'
+            : metricsError
+              ? 'Dashboard headline stats are temporarily unavailable. Recent reports are still shown below.'
+              : 'Recent reports are temporarily unavailable. Dashboard headline stats are still shown below.'}
         </div>
       )}
 

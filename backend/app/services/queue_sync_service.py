@@ -1,15 +1,124 @@
-from typing import Dict, List, Optional
+import uuid
 from datetime import datetime, timezone
+from typing import Dict, List, Optional, Sequence
 
+import structlog
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-import structlog
 
 from app.models.statement import ClientAccount, UnresolvedTransaction
 
 logger = structlog.get_logger()
 
 LARGE_AMOUNT_THRESHOLD = 50_000.0
+
+
+def _coerce_uuid(value):
+    if value is None or isinstance(value, uuid.UUID):
+        return value
+    try:
+        return uuid.UUID(str(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _safe_float(value) -> float:
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _clean_transaction_ids(transaction_ids: Sequence[str]) -> list[str]:
+    return [
+        transaction_id
+        for transaction_id in (str(item or '').strip() for item in transaction_ids)
+        if transaction_id
+    ]
+
+
+def _build_queue_records(
+    *,
+    user_id: str,
+    job_id: str,
+    transactions: Sequence[Dict],
+    client_account_id,
+    client_name: Optional[str],
+    client_colour: str,
+) -> list[UnresolvedTransaction]:
+    records: list[UnresolvedTransaction] = []
+    for transaction in transactions:
+        if not transaction.get('requires_user_review'):
+            continue
+
+        transaction_id = str(transaction.get('transaction_id') or '').strip()
+        if not transaction_id:
+            continue
+
+        debit = _safe_float(transaction.get('debit'))
+        credit = _safe_float(transaction.get('credit'))
+        amount = max(debit, credit)
+
+        records.append(
+            UnresolvedTransaction(
+                user_id=user_id,
+                job_id=str(job_id),
+                client_account_id=client_account_id,
+                client_account_name=client_name,
+                client_account_colour=client_colour,
+                transaction_id=transaction_id,
+                trans_date=(transaction.get('trans_date') or '')[:10],
+                description_raw=(transaction.get('description_raw') or '')[:500],
+                counterparty_name=transaction.get('counterparty_name'),
+                counterparty_bank=transaction.get('counterparty_bank'),
+                direction=transaction.get('direction', 'unknown'),
+                debit=debit,
+                credit=credit,
+                amount=amount,
+                transaction_type=transaction.get('transaction_type'),
+                current_category=transaction.get('accounting_category'),
+                classification_note=transaction.get('classification_note'),
+                confidence=transaction.get('confidence', 'medium'),
+                is_large_amount=amount >= LARGE_AMOUNT_THRESHOLD,
+                is_resolved=False,
+            )
+        )
+    return records
+
+
+async def _load_client_cache_async(client_account_id, db: AsyncSession):
+    client_uuid = _coerce_uuid(client_account_id)
+    client_name = None
+    client_colour = '#64748b'
+
+    if client_uuid:
+        result = await db.execute(
+            select(ClientAccount).where(ClientAccount.id == client_uuid)
+        )
+        client_account = result.scalar_one_or_none()
+        if client_account:
+            client_name = client_account.name
+            client_colour = client_account.colour
+
+    return client_uuid, client_name, client_colour
+
+
+def _load_client_cache_sync(client_account_id, db_session):
+    client_uuid = _coerce_uuid(client_account_id)
+    client_name = None
+    client_colour = '#64748b'
+
+    if client_uuid:
+        client_account = (
+            db_session.query(ClientAccount)
+            .filter(ClientAccount.id == client_uuid)
+            .first()
+        )
+        if client_account:
+            client_name = client_account.name
+            client_colour = client_account.colour
+
+    return client_uuid, client_name, client_colour
 
 
 async def populate_from_report(
@@ -20,79 +129,75 @@ async def populate_from_report(
     db: AsyncSession,
 ) -> int:
     '''
-    Called after a statement is processed.
-    Writes UnresolvedTransaction records for every transaction
-    where requires_user_review is True.
+    Rebuilds active review queue rows for one processed statement.
 
-    Also clears any existing records for this job first
-    (in case of re-processing).
-
-    Returns the count of unresolved transactions written.
+    The queue is an operational inbox for transactions that still need human
+    review, not a full transaction history. It mirrors report JSON rows where
+    requires_user_review is True.
     '''
-    # Clear existing records for this job
+    client_uuid, client_name, client_colour = await _load_client_cache_async(
+        client_account_id,
+        db,
+    )
+
     await db.execute(
         delete(UnresolvedTransaction).where(
-            UnresolvedTransaction.job_id == job_id
+            UnresolvedTransaction.user_id == user_id,
+            UnresolvedTransaction.job_id == str(job_id),
         )
     )
 
-    # Get client account info for caching
-    client_name = None
-    client_colour = '#64748b'
-    if client_account_id:
-        ca_result = await db.execute(
-            select(ClientAccount).where(
-                ClientAccount.id == client_account_id
-            )
-        )
-        ca = ca_result.scalar_one_or_none()
-        if ca:
-            client_name = ca.name
-            client_colour = ca.colour
-
-    # Write new records
-    records = []
-    for t in transactions:
-        if not t.get('requires_user_review'):
-            continue
-
-        debit = float(t.get('debit', 0) or 0)
-        credit = float(t.get('credit', 0) or 0)
-        amount = max(debit, credit)
-
-        record = UnresolvedTransaction(
-            user_id=user_id,
-            job_id=job_id,
-            client_account_id=client_account_id,
-            client_account_name=client_name,
-            client_account_colour=client_colour,
-            transaction_id=t.get('transaction_id', ''),
-            trans_date=(t.get('trans_date') or '')[:10],
-            description_raw=t.get('description_raw', '')[:500],
-            counterparty_name=t.get('counterparty_name'),
-            counterparty_bank=t.get('counterparty_bank'),
-            direction=t.get('direction', 'unknown'),
-            debit=debit,
-            credit=credit,
-            amount=amount,
-            transaction_type=t.get('transaction_type'),
-            current_category=t.get('accounting_category'),
-            classification_note=t.get('classification_note'),
-            confidence=t.get('confidence', 'medium'),
-            is_large_amount=amount >= LARGE_AMOUNT_THRESHOLD,
-            is_resolved=False,
-        )
-        records.append(record)
-
+    records = _build_queue_records(
+        user_id=user_id,
+        job_id=job_id,
+        transactions=transactions,
+        client_account_id=client_uuid,
+        client_name=client_name,
+        client_colour=client_colour,
+    )
     if records:
         db.add_all(records)
 
-    logger.info(
-        'queue_populated',
-        job_id=job_id,
-        count=len(records),
-        user_id=user_id,
+    logger.info('queue_populated', job_id=job_id, count=len(records), user_id=user_id)
+    return len(records)
+
+
+def populate_from_report_sync(
+    user_id: str,
+    job_id: str,
+    transactions: Sequence[Dict],
+    client_account_id,
+    db_session,
+) -> int:
+    '''
+    Sync-session variant for Celery tasks and local backfills.
+
+    The caller is responsible for committing the session.
+    '''
+    client_uuid, client_name, client_colour = _load_client_cache_sync(
+        client_account_id,
+        db_session,
     )
+
+    db_session.execute(
+        delete(UnresolvedTransaction).where(
+            UnresolvedTransaction.user_id == user_id,
+            UnresolvedTransaction.job_id == str(job_id),
+        )
+    )
+
+    records = _build_queue_records(
+        user_id=user_id,
+        job_id=job_id,
+        transactions=transactions,
+        client_account_id=client_uuid,
+        client_name=client_name,
+        client_colour=client_colour,
+    )
+    if records:
+        db_session.add_all(records)
+
+    logger.info('queue_populated', job_id=job_id, count=len(records), user_id=user_id)
     return len(records)
 
 
@@ -100,25 +205,30 @@ async def mark_resolved(
     transaction_ids: List[str],
     method: str,
     db: AsyncSession,
+    *,
+    user_id: str | None = None,
+    job_id: str | None = None,
 ) -> int:
     '''
-    Marks specific transactions as resolved in the queue.
-    Called whenever any classification is applied.
-
-    method: 'manual' | 'bulk' | 'reference_transfer'
-
-    Returns count of records updated.
+    Marks queue rows resolved after classification or reference transfer.
     '''
-    if not transaction_ids:
+    cleaned_ids = _clean_transaction_ids(transaction_ids)
+    if not cleaned_ids:
         return 0
+
+    conditions = [
+        UnresolvedTransaction.transaction_id.in_(cleaned_ids),
+        UnresolvedTransaction.is_resolved == False,
+    ]
+    if user_id:
+        conditions.append(UnresolvedTransaction.user_id == user_id)
+    if job_id:
+        conditions.append(UnresolvedTransaction.job_id == str(job_id))
 
     now = datetime.now(timezone.utc)
     result = await db.execute(
         update(UnresolvedTransaction)
-        .where(
-            UnresolvedTransaction.transaction_id.in_(transaction_ids),
-            UnresolvedTransaction.is_resolved == False,
-        )
+        .where(*conditions)
         .values(
             is_resolved=True,
             resolved_at=now,
@@ -127,7 +237,7 @@ async def mark_resolved(
     )
     count = result.rowcount
 
-    logger.info('queue_items_resolved', count=count, method=method)
+    logger.info('queue_items_resolved', count=count, method=method, user_id=user_id, job_id=job_id)
     return count
 
 
@@ -135,22 +245,32 @@ def mark_resolved_sync(
     transaction_ids: List[str],
     method: str,
     db_session,
+    *,
+    user_id: str | None = None,
+    job_id: str | None = None,
 ) -> int:
     '''
-    Sync-session variant for Celery tasks.
+    Sync-session variant for Celery classification work.
 
     The caller is responsible for committing the session.
     '''
-    if not transaction_ids:
+    cleaned_ids = _clean_transaction_ids(transaction_ids)
+    if not cleaned_ids:
         return 0
+
+    conditions = [
+        UnresolvedTransaction.transaction_id.in_(cleaned_ids),
+        UnresolvedTransaction.is_resolved == False,
+    ]
+    if user_id:
+        conditions.append(UnresolvedTransaction.user_id == user_id)
+    if job_id:
+        conditions.append(UnresolvedTransaction.job_id == str(job_id))
 
     now = datetime.now(timezone.utc)
     result = db_session.execute(
         update(UnresolvedTransaction)
-        .where(
-            UnresolvedTransaction.transaction_id.in_(transaction_ids),
-            UnresolvedTransaction.is_resolved == False,
-        )
+        .where(*conditions)
         .values(
             is_resolved=True,
             resolved_at=now,
@@ -159,26 +279,33 @@ def mark_resolved_sync(
     )
     count = result.rowcount
 
-    logger.info('queue_items_resolved', count=count, method=method)
+    logger.info('queue_items_resolved', count=count, method=method, user_id=user_id, job_id=job_id)
     return count
 
 
 async def mark_unresolved(
     transaction_ids: List[str],
     db: AsyncSession,
+    *,
+    user_id: str | None = None,
+    job_id: str | None = None,
 ) -> int:
     '''
-    Restores transactions to unresolved state.
-    Called when a classification is undone.
+    Restores transactions to unresolved state. Intended for undo flows.
     '''
-    if not transaction_ids:
+    cleaned_ids = _clean_transaction_ids(transaction_ids)
+    if not cleaned_ids:
         return 0
+
+    conditions = [UnresolvedTransaction.transaction_id.in_(cleaned_ids)]
+    if user_id:
+        conditions.append(UnresolvedTransaction.user_id == user_id)
+    if job_id:
+        conditions.append(UnresolvedTransaction.job_id == str(job_id))
 
     result = await db.execute(
         update(UnresolvedTransaction)
-        .where(
-            UnresolvedTransaction.transaction_id.in_(transaction_ids)
-        )
+        .where(*conditions)
         .values(
             is_resolved=False,
             resolved_at=None,
@@ -191,20 +318,28 @@ async def mark_unresolved(
 def mark_unresolved_sync(
     transaction_ids: List[str],
     db_session,
+    *,
+    user_id: str | None = None,
+    job_id: str | None = None,
 ) -> int:
     '''
     Sync-session variant for undo flows.
 
     The caller is responsible for committing the session.
     '''
-    if not transaction_ids:
+    cleaned_ids = _clean_transaction_ids(transaction_ids)
+    if not cleaned_ids:
         return 0
+
+    conditions = [UnresolvedTransaction.transaction_id.in_(cleaned_ids)]
+    if user_id:
+        conditions.append(UnresolvedTransaction.user_id == user_id)
+    if job_id:
+        conditions.append(UnresolvedTransaction.job_id == str(job_id))
 
     result = db_session.execute(
         update(UnresolvedTransaction)
-        .where(
-            UnresolvedTransaction.transaction_id.in_(transaction_ids)
-        )
+        .where(*conditions)
         .values(
             is_resolved=False,
             resolved_at=None,
@@ -216,9 +351,7 @@ def mark_unresolved_sync(
 
 async def get_queue_count(user_id: str, db: AsyncSession) -> int:
     '''
-    Returns the total unresolved count for a user.
-    Used for the sidebar badge.
-    Fast - single indexed query.
+    Returns the total active review queue count for a user.
     '''
     from sqlalchemy import func
 
@@ -238,15 +371,16 @@ async def update_client_account_cache(
     db: AsyncSession,
 ) -> None:
     '''
-    When a client account is renamed or recoloured, update
-    the cached values in UnresolvedTransaction rows.
-    This keeps queue display consistent.
+    When a client account is renamed or recoloured, update cached queue display
+    values so the review queue immediately reflects the latest client metadata.
     '''
+    client_uuid = _coerce_uuid(client_account_id)
+    if not client_uuid:
+        return
+
     await db.execute(
         update(UnresolvedTransaction)
-        .where(
-            UnresolvedTransaction.client_account_id == client_account_id
-        )
+        .where(UnresolvedTransaction.client_account_id == client_uuid)
         .values(
             client_account_name=new_name,
             client_account_colour=new_colour,
