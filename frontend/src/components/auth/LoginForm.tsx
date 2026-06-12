@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { TurnstileField } from './TurnstileField'
+import { GoogleAuthButton } from './GoogleAuthButton'
 
 const loginSchema = z.object({
   email: z.string().email('Enter a valid email'),
@@ -24,6 +25,7 @@ export function LoginForm() {
   const searchParams = useSearchParams()
   const [isLoading, setIsLoading] = useState(false)
   const [turnstileToken, setTurnstileToken] = useState('')
+  const oauthError = searchParams.get('error') === 'oauth'
 
   const { register, handleSubmit, formState: { errors } } = useForm<LoginData>({
     resolver: zodResolver(loginSchema),
@@ -65,7 +67,22 @@ export function LoginForm() {
         <CardTitle>Welcome back</CardTitle>
       </CardHeader>
       <CardContent>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <div className="space-y-4">
+          {oauthError && (
+            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              Google sign-in could not be completed. Please try again.
+            </p>
+          )}
+          <GoogleAuthButton label="Continue with Google" />
+          <div className="flex items-center gap-3">
+            <div className="h-px flex-1 bg-slate-200" />
+            <span className="text-xs font-medium uppercase tracking-wide text-slate-400">
+              or
+            </span>
+            <div className="h-px flex-1 bg-slate-200" />
+          </div>
+        </div>
+        <form onSubmit={handleSubmit(onSubmit)} className="mt-4 space-y-4">
           <div>
             <Label htmlFor="email">Email</Label>
             <Input

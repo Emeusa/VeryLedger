@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { RegisterForm } from '@/components/auth/RegisterForm'
 import type { Metadata } from 'next'
 import { Check } from 'lucide-react'
@@ -39,7 +40,9 @@ export default function RegisterPage() {
             <h1 className="text-2xl font-bold text-slate-900">Create account</h1>
             <p className="text-slate-500 mt-2 text-sm">Start analyzing statements in minutes.</p>
           </div>
-          <RegisterForm />
+          <Suspense fallback={null}>
+            <RegisterForm />
+          </Suspense>
           <p className="text-center text-sm text-slate-500 mt-6">
             Already have an account?{' '}
             <a href="/login" className="text-brand-600 hover:underline font-medium">

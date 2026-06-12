@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { TurnstileField } from './TurnstileField'
+import { GoogleAuthButton } from './GoogleAuthButton'
 
 const registerSchema = z.object({
   fullName: z.string().min(2, 'Full name must be at least 2 characters'),
@@ -69,7 +70,17 @@ export function RegisterForm() {
         <CardTitle>Create account</CardTitle>
       </CardHeader>
       <CardContent>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <div className="space-y-4">
+          <GoogleAuthButton label="Sign up with Google" />
+          <div className="flex items-center gap-3">
+            <div className="h-px flex-1 bg-slate-200" />
+            <span className="text-xs font-medium uppercase tracking-wide text-slate-400">
+              or
+            </span>
+            <div className="h-px flex-1 bg-slate-200" />
+          </div>
+        </div>
+        <form onSubmit={handleSubmit(onSubmit)} className="mt-4 space-y-4">
           <div>
             <Label htmlFor="fullName">Full name</Label>
             <Input

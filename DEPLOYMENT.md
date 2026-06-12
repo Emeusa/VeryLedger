@@ -87,6 +87,46 @@ Supabase provides Auth and can also provide managed Postgres.
 7. If using email confirmation or password reset, update Supabase email
    templates so links point to the frontend domain.
 
+### Google OAuth Provider
+
+Google sign-in is handled by Supabase. Do not add the Google client secret to
+Vercel, Railway, or this repository.
+
+1. In Supabase, open **Authentication > Providers > Google**.
+2. Copy the callback URL shown by Supabase. It normally looks like:
+   `https://<supabase-project-ref>.supabase.co/auth/v1/callback`.
+3. Go to https://console.cloud.google.com.
+4. Select or create the Google Cloud project for VeryLedger.
+5. Configure consent:
+   - Open **APIs & Services > OAuth consent screen**.
+   - Choose the correct user type for your launch.
+   - Add app name, support email, developer contact email, logo, and domain.
+   - Add the scopes requested by Supabase for basic profile/email login.
+   - Keep the app in testing until you are ready to publish externally.
+6. Create credentials:
+   - Open **APIs & Services > Credentials**.
+   - Click **Create credentials > OAuth client ID**.
+   - Application type: **Web application**.
+   - Authorized JavaScript origins:
+     - `https://app.yourdomain.com`
+     - your Vercel preview origin if you allow preview OAuth
+     - `http://localhost:3000`
+   - Authorized redirect URI:
+     - paste the Supabase callback URL from step 2.
+7. Copy the Google client ID and client secret.
+8. Return to Supabase **Authentication > Providers > Google**.
+9. Enable Google and paste the client ID/client secret.
+10. Save the provider.
+11. Confirm Supabase redirect URLs still include:
+    - `https://app.yourdomain.com/**`
+    - `http://localhost:3000/**`
+    - Vercel preview URLs if preview OAuth is supported.
+12. Test:
+    - Open `/login`.
+    - Click **Continue with Google**.
+    - Complete Google auth.
+    - Confirm the app redirects to `/dashboard`.
+
 ## 4. PostgreSQL Setup
 
 You can use Supabase Postgres, Railway Postgres, Neon, RDS, or another managed
