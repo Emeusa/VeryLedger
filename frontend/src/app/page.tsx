@@ -415,12 +415,12 @@ export default function LandingPage() {
       <section className={cn('bg-slate-50', isAuthenticated ? 'pt-10' : 'pt-24')}>
         <div className={cn(
           'mx-auto px-4 sm:px-6 lg:px-8',
-          isAuthenticated ? 'max-w-[1480px]' : 'max-w-[1120px]'
+          isAuthenticated ? 'max-w-[1120px]' : 'max-w-[1120px]'
         )}>
           <div className={cn(
             'grid lg:items-center',
             isAuthenticated
-              ? 'gap-6 pb-8 pt-2 lg:grid-cols-[minmax(260px,0.5fr)_minmax(760px,1.5fr)] lg:pb-10 xl:grid-cols-[minmax(280px,0.45fr)_minmax(900px,1.55fr)]'
+              ? 'gap-6 pb-8 pt-2 lg:grid-cols-[minmax(260px,0.42fr)_minmax(720px,0.98fr)] lg:pb-10'
               : 'gap-10 pb-12 pt-10 lg:grid-cols-[0.95fr_1.05fr] lg:pb-16'
           )}>
             <div className={cn(isAuthenticated && 'order-2 lg:order-1')}>
@@ -470,13 +470,17 @@ export default function LandingPage() {
             </div>
 
             <div className={cn('space-y-3', isAuthenticated && 'order-1 lg:order-2')}>
-              <ProcessingStrip />
-              <ReportPreview
-                isAuthenticated={isAuthenticated}
-                isLoading={dashboardSummaryLoading}
-                metrics={dashboardSummary ?? null}
-                hasError={dashboardSummaryError}
-              />
+              <div className={cn(isAuthenticated && 'mx-auto w-full max-w-[980px]')}>
+                <ProcessingStrip />
+              </div>
+              <div className={cn(isAuthenticated && 'mx-auto w-full max-w-[980px]')}>
+                <ReportPreview
+                  isAuthenticated={isAuthenticated}
+                  isLoading={dashboardSummaryLoading}
+                  metrics={dashboardSummary ?? null}
+                  hasError={dashboardSummaryError}
+                />
+              </div>
             </div>
           </div>
 
